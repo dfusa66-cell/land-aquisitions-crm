@@ -305,7 +305,7 @@ body{margin:0;background:#0B1120;overflow-x:clip}
 .lm-gl{position:absolute!important;inset:0;background:radial-gradient(60% 70% at 66% 46%,#101C3A 0%,#0B1120 72%)}
 .lm-gl .maplibregl-canvas{outline:0;transition:opacity .7s}.hold .maplibregl-canvas{opacity:0}
 .lm-map.home .maplibregl-ctrl-attrib{display:none}
-.maplibregl-ctrl-bottom-right{right:74px!important;bottom:52px!important;z-index:3}
+.maplibregl-ctrl-bottom-right{right:74px!important;bottom:98px!important;z-index:3}
 .lm-map .maplibregl-ctrl-attrib.maplibregl-compact{background:#0F172A;color:#94A3B8;border:1px solid rgba(148,163,184,.2);margin:0}
 .lm-map .maplibregl-ctrl-attrib a{color:#CBD5E1}.lm-map .maplibregl-ctrl-attrib-button{background-color:transparent!important;filter:invert(1)}
 .lm-map .maplibregl-marker{z-index:1}.lm-map .maplibregl-marker.b{z-index:3}.lm-map .maplibregl-marker.d{z-index:2}.lm-map .maplibregl-marker:hover,.lm-map .maplibregl-marker.hot,.lm-map .maplibregl-marker.sel{z-index:5}.lm-map .maplibregl-marker.me,.lm-map .maplibregl-marker.you{z-index:6}
@@ -376,7 +376,6 @@ body{margin:0;background:#0B1120;overflow-x:clip}
 .lm-g.b.f,.lm-dock .lm-g.b,.lm-test .lm-g.b{background:linear-gradient(90deg,#38BDF8 50%,#FF2D46 50%)}.lm-g.b.f{background:#38BDF8}.lm-g.w{background:#A855F7;border:0}
 .lm-base{position:absolute!important;right:20px;z-index:4;background:#0F172A!important}
 .lm .lm-base button{height:36px;font-size:13.5px;padding:0 13px}
-@container map (max-width:1180px) and (min-width:761px){.maplibregl-ctrl-bottom-right{bottom:98px!important}}
 @container map (max-width:760px){.lm-inbox{left:12px;right:12px;top:auto;bottom:124px;width:auto;gap:8px}.ml{padding:9px 13px 9px 9px}.say{font-size:15px}.lm-base{right:64px}.maplibregl-ctrl-bottom-right{bottom:calc(54% + 8px)!important;right:10px!important}.ml:nth-child(2){opacity:.6}}
 @container page (max-width:1240px) and (min-width:981px){.lm-h1{font-size:45px!important}}
 @container page (max-width:760px){.lm-h1{font-size:37px!important}.lm-herocopy p.lm-proof{font-size:14px!important}}

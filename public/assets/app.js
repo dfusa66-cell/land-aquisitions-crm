@@ -38,7 +38,7 @@ LM.mapStyle = (small) => {
       streets: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenStreetMap, OpenFreeMap' },
       dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, attribution: 'Terrain Tiles' },
       sat: { type: 'raster', tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: 'Imagery: USGS' },
-      relief: { type: 'image', url: new URL(small ? 'assets/relief-s.webp' : 'assets/relief.webp', location.href).href, coordinates: [[-142, 61], [-52, 61], [-52, 13], [-142, 13]] },
+      relief: { type: 'image', url: new URL(small ? 'assets/relief-s.webp?v=393b5cc7' : 'assets/relief.webp?v=fb7e3ad1', location.href).href, coordinates: [[-142, 61], [-52, 61], [-52, 13], [-142, 13]] },
       land: { type: 'geojson', data: empty, maxzoom: 1, tolerance: .2 }, states: { type: 'geojson', data: empty }, counties: { type: 'geojson', data: empty, tolerance: .2 }, names: { type: 'geojson', data: empty }, areas: { type: 'geojson', data: empty }, sel: { type: 'geojson', data: empty }
     },
     layers: [
@@ -78,7 +78,7 @@ LM.mapStyle = (small) => {
 LM.satellite = (m, on) => { for (const id of ['wood', 'grass', 'park', 'town', 'hills', 'water', 'house', 'stream', 'relief']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible'); m.setLayoutProperty('sat', 'visibility', on ? 'visible' : 'none'); for (const id of ['r-serv', 'r-minor', 'r-ter', 'r-sec', 'r-pri']) m.setPaintProperty(id, 'line-color', on ? 'rgba(255,255,255,.5)' : { 'r-serv': '#3A4C70', 'r-minor': '#475A82', 'r-ter': '#546993', 'r-sec': '#617AA8', 'r-pri': '#7690C0' }[id]); };
 })();
 (() => {
-const LM = window.LM = window.LM || {}; LM.C = {}; LM.u = { end: 'assets/plate.webp', dark: 'assets/dark.webp' };
+const LM = window.LM = window.LM || {}; LM.C = {}; LM.u = { end: 'assets/plate.webp?v=c3509cf4', dark: 'assets/dark.webp?v=316de3e6' };
 const { h, Fragment: F } = preact, $ = (x) => (x == null || x === false ? '' : x);
 class DCLogic extends preact.Component { render() { return this.view(this.renderVals()); } }
 /* ---------- LandMap ---------- */
@@ -967,5 +967,5 @@ return Component;
 })();
 /* start: saved copy first, live records as soon as they arrive */
 (async () => { const LM = window.LM, box = document.getElementById('page'), j = (u) => fetch(u).then((r) => r.json()); const live = LM.live().catch((e) => { console.warn('live data not available', e.message); return null; });
-  const [geo, land] = await Promise.all([j('assets/land.json'), j('assets/world.json').catch(() => null)]); LM.land = land; const quick = await Promise.race([live, new Promise((r) => setTimeout(() => r(0), 1800))]); LM.geo = quick ? { ...geo, ...quick } : geo; box.textContent = ''; preact.render(preact.h(LM.C.Main, { ref: (m) => { LM.main = m; } }), box); LM.up = true;
+  const [geo, land] = await Promise.all([j('assets/land.json?v=2fdbbd74'), j('assets/world.json?v=0c5a707d').catch(() => null)]); LM.land = land; const quick = await Promise.race([live, new Promise((r) => setTimeout(() => r(0), 1800))]); LM.geo = quick ? { ...geo, ...quick } : geo; box.textContent = ''; preact.render(preact.h(LM.C.Main, { ref: (m) => { LM.main = m; } }), box); LM.up = true;
   if (!quick) { const l = await live; if (l) { LM.geo = { ...geo, ...l }; LM.main.data(LM.geo); if (LM.map && LM.map.ready) LM.map.load(LM.geo); } } })();
