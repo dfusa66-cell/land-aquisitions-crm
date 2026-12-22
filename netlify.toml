@@ -8,6 +8,12 @@
   status = 200
   force = true
 
+# private page of one deal
+[[redirects]]
+  from = "/deal"
+  to = "/deal.html"
+  status = 200
+
 [[headers]]
   for = "/assets/*"
   [headers.values]
