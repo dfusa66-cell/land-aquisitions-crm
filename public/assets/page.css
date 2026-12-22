@@ -413,7 +413,7 @@ body{margin:0;background:#0B1120;overflow-x:clip}
 .lm-acts{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:1.25fr 1fr;gap:8px;margin:18px -22px 0;padding:13px 22px;background:#0F172A;border-top:1px solid #232E44}
 .lm-g.h{border-radius:3px;background:linear-gradient(90deg,#5B1730,#F0214B)}
 /* list */
-.lm .lm-states select{flex:none;appearance:none;height:36px;padding:0 32px 0 14px;border-radius:18px;border:1px solid var(--line2);background:#0B1120 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;font-size:14px;font-weight:600;color:#fff;max-width:200px;text-overflow:ellipsis}.lm .lm-states select.on{border-color:#fff}
+.lm .lm-states select{font-family:inherit;flex:none;appearance:none;height:36px;padding:0 32px 0 14px;border-radius:18px;border:1px solid var(--line2);background:#0B1120 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;font-size:14px;font-weight:600;color:#fff;max-width:200px;text-overflow:ellipsis}.lm .lm-states select.on{border-color:#fff}
 .lm-states{display:flex;gap:7px;overflow-x:auto;padding:12px 18px;border-bottom:1px solid var(--line);scrollbar-width:none}.lm .lm-states button{flex:none;height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line2);background:transparent;font-size:14px;font-weight:550;color:#CBD5E1}.lm .lm-states button:hover{border-color:#fff;color:#fff}.lm-states b{margin-left:6px;color:#94A3B8;font-weight:550}
 .lm .lm-grip{display:none}
 .lm-bottom{display:none}
@@ -505,3 +505,10 @@ html:has(.lm-hero[data-view=explore]){--x:1}
 }
 @container page (max-width:386px){.lm-navbar .lm-wrap{gap:8px!important;padding-left:16px!important;padding-right:12px!important}.lm-navend{gap:6px}.lm-navbar .lm-login{padding:0 10px;height:42px}.lm .lm-burger{width:42px;height:42px}.lm-burger i{left:11px;right:11px;top:16px}.lm-burger i+i{top:23px}.lm-burger[aria-expanded=true] i{top:19.5px}.lm-logo{gap:8px}.lm-logo b{font-size:20px}}
 @container page (max-width:345px){.lm-navbar .lm-login{display:none!important}}
+
+.lm-here{width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid #0B1120;box-shadow:0 0 0 3px #fff,0 0 0 12px rgba(255,255,255,.22);z-index:4}
+
+/* search open on the home page: the words step aside so the list is readable */
+.lm-hero:has(.lm-sug.up) .lm-herocopy{opacity:0!important;pointer-events:none}.lm-hero:has(.lm-sug.up) .lm-herocopy>*{pointer-events:none}
+.lm .lm-search input:focus-visible,.lm.fx .fx-find input:focus-visible,.lm.fx textarea:focus-visible,.lm.fx .fx-in input:focus-visible,.lm.fx .fx-in select:focus-visible{outline:0}
+.lm.fx .fx-find:focus-within{border-color:rgba(248,250,252,.75)}.lm-dock:focus-within{border-color:rgba(248,250,252,.4)}.lm.fx textarea:focus,.lm.fx .fx-in input:focus,.lm.fx .fx-in select:focus{box-shadow:0 0 0 1px #fff}.lm.fx .fx-in.big input:focus{box-shadow:none}.lm.fx .fx-in.big div:focus-within{box-shadow:0 0 0 1px #fff}
