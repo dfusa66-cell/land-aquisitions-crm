@@ -1,6 +1,13 @@
 [build]
   publish = "public"
 
+# member functions (APN search, email confirmation, alerts) live on landmatchusa.com
+[[redirects]]
+  from = "/lm/*"
+  to = "https://landmatchusa.com/.netlify/functions/:splat"
+  status = 200
+  force = true
+
 [[headers]]
   for = "/assets/*"
   [headers.values]
