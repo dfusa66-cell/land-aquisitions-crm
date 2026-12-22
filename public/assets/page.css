@@ -503,3 +503,5 @@ html:has(.lm-hero[data-view=explore]){--x:1}
   .fx-find{left:12px;top:12px;width:calc(100% - 24px)}.fx-tools{left:12px;top:74px}.fx .maplibregl-ctrl-bottom-right{display:none}.fx-note{bottom:38px}.fx .maplibregl-ctrl-bottom-left{bottom:22px}
   .fx-got{gap:6px}.fx-got>div{padding:8px 10px}
 }
+@container page (max-width:386px){.lm-navbar .lm-wrap{gap:8px!important;padding-left:16px!important;padding-right:12px!important}.lm-navend{gap:6px}.lm-navbar .lm-login{padding:0 10px;height:42px}.lm .lm-burger{width:42px;height:42px}.lm-burger i{left:11px;right:11px;top:16px}.lm-burger i+i{top:23px}.lm-burger[aria-expanded=true] i{top:19.5px}.lm-logo{gap:8px}.lm-logo b{font-size:20px}}
+@container page (max-width:345px){.lm-navbar .lm-login{display:none!important}}
