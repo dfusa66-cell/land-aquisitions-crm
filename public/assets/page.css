@@ -909,6 +909,8 @@ html{background:#040405!important}body{background:none!important}.lm-bg{position
 .lm .lm-go:is(.two,.three){display:grid;grid-template-columns:208px 174px;justify-content:start}.lm .lm-go:is(.two,.three) .p{justify-content:center}
 @container page (min-width:981px) and (max-width:1320px){.lm .lm-go:is(.two,.three){grid-template-columns:196px 164px}}
 @container page (max-width:760px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);justify-content:stretch}}@container page (max-width:389px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.52fr) minmax(0,1fr)}}
+/* a very narrow window, like the side panel of an app: the words of the buttons matter more than their icons */
+@container page (max-width:349px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:7px}.lm .lm-go:is(.two,.three) .p{padding:0 6px;font-size:15px}.lm .lm-go:is(.two,.three) .p .ctai{display:none}.lm .lm-go:is(.two,.three) .k{padding:0 4px;font-size:14px}.lm .lm-go .wh{padding:0 10px 0 7px;font-size:15px}.lm .lm-herocopy .lm-proof small{display:none}}
 /* ==== My LandMatch ==== */
 .hb{position:fixed;inset:0;z-index:90;display:none;grid-template-columns:272px minmax(0,1fr);background:#050506;color:#FBFBFC;font-family:var(--f),sans-serif}.hb.on{display:grid;animation:hb-in .42s cubic-bezier(.2,.8,.2,1) both}@keyframes hb-in{from{opacity:0;transform:scale(.985)}}
 :where(.hb,.pn) :where(h1,h2,h3){margin:0;font-family:var(--fh,var(--f)),sans-serif;font-weight:var(--hw,700);font-stretch:var(--hx,112%);letter-spacing:-.022em;text-wrap:balance}:where(.hb,.pn) :where(p){margin:0;text-wrap:pretty}
