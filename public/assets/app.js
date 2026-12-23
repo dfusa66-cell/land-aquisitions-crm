@@ -128,11 +128,29 @@ window.LM.show = (m, ids, on) => { const v = on ? 'visible' : 'none', c = m.lmV 
 /* the edge of the ball: one clean line of blue light, a soft halo over the dots, and a little shade so it reads as round */
 /* The library redraws the mask of every tile each time the source changes, twice per frame, even for layers with nothing to show. On the globe that is most of the work. Here a mask is drawn only when a layer is about to use it */
 window.LM.quick = (m) => {
-  const p = m.painter, mask = p && p._renderTileClippingMasks, clip = p && p.stencilModeForClipping; if (!mask || !clip || p.lmQuick) return; p.lmQuick = true; let q = null;
+  const p = m.painter, mask = p && p._renderTileClippingMasks, clip = p && p.stencilModeForClipping; if (!mask || !clip || p.lmQuick) return; p.lmQuick = true; let q = null; { const gl = p.context.gl, ok = gl.FRAMEBUFFER_COMPLETE; gl.checkFramebufferStatus = () => ok; } /* asking the card if a sheet is ready stops everything until it answers */
   p._renderTileClippingMasks = function (l, ids, rt) { if (rt) return mask.call(this, l, ids, rt); if (this.currentStencilSource === l.source) q = null; else if (l.isTileClipped() && ids && ids.length) q = [l, ids]; };
   p.stencilModeForClipping = function (id) { if (q) { const w = q; q = null; mask.call(this, w[0], w[1], false); } return clip.call(this, id); };
+  window.LM.warm(m);
   m.once('style.load', () => { const g = m.style && m.style.projection && m.style.projection.subdivisionGranularity; if (g) for (const s of [g.stencil, g.tile]) if (s && s._baseZoomGranularity === 128) s._baseZoomGranularity = 64; });
 };
+/* The programs that draw the map (38 of them) are prepared by the graphics card. If each one is asked for when it is first needed, everything stops until it is ready. Here all of them are asked for ahead of time, a few at a time and without waiting, and each one is handed over when its moment comes */
+{ const PT = ' pattern_to pattern_from pixel_ratio_to pixel_ratio_from', DA = ' dasharray_to dasharray_from', PR = [['clippingMask'], ['background'], ['raster'], ['fill', 'color outline_color opacity' + PT, ''], ['fillOutline', 'color outline_color opacity' + PT, ''], ['fill', PT.trim(), 'color opacity outline_color'], ['fillOutline', PT.trim(), 'color opacity outline_color'], ['fill', 'opacity' + PT, 'color outline_color'], ['fillOutline', 'opacity' + PT, 'color outline_color'], ['line', 'width floorwidth gapwidth offset blur' + DA + PT, 'color opacity'], ['line', 'color width opacity floorwidth gapwidth offset blur' + DA + PT, ''], ['line', 'width floorwidth opacity gapwidth offset blur' + DA + PT, 'color'], ['lineSDF', 'width' + DA + ' floorwidth gapwidth offset blur' + PT, 'color opacity'], ['lineSDF', 'color width' + DA + ' opacity floorwidth gapwidth offset blur' + PT, ''], ['symbolSDF', 'fill_color halo_color halo_width opacity halo_blur', ''], ['hillshadePrepare'], ['hillshade', null, null, 'NUM_ILLUMINATION_SOURCES 1'], ['sky']];
+window.LM.warm = (m) => {
+  const p = m.painter, gl = p && p.context && p.context.gl; if (!gl || p.lmWarm || typeof p.useProgram !== 'function') return p && p.lmGo && p.lmGo(); const ready = p.lmWarm = new Map(), had = new Set(), use = p.useProgram, yes = () => true, no = () => {};
+  const tag = (n, c, v, x) => n + '|' + v + '|' + (c ? c.defines().join(' ') + '|' + c.getBinderAttributes().join(' ') : '') + '|' + (x || []).join(' '), as = (o, f) => { Object.assign(gl, o); try { return f(); } finally { for (const k in o) delete gl[k]; } }, name = (f) => (f ? 'mercator' : m.style.projection.shaderVariantName);
+  p.useProgram = function (n, c, f = false, x = []) {
+    const v = name(f), hit = this.cache && this.cache[n + (c ? c.cacheKey : '') + '/' + v + (x ? '/' + x.join('/') : '')]; if (hit) return hit; const k = tag(n, c, v, x), t = ready.get(k); had.add(k); if (!t) return use.call(this, n, c, f, x); ready.delete(k); if (!gl.getProgramParameter(t, gl.LINK_STATUS)) return use.call(this, n, c, f, x);
+    return as({ createProgram: () => t, createShader: () => t, shaderSource: no, compileShader: no, attachShader: no, bindAttribLocation: no, linkProgram: no, deleteShader: no, getShaderParameter: yes, getProgramParameter: yes }, () => use.call(this, n, c, f, x));
+  };
+  const list = []; for (const f of [true, false]) PR.forEach(([n, d, a, x], i) => { const u = d ? d.split(' ').map((q) => '#define HAS_UNIFORM_u_' + q) : [], b = a ? a.split(' ').map((q) => 'a_' + q) : []; list.push([n, d != null ? { cacheKey: '~' + i, defines: () => u.slice(), getBinderAttributes: () => b, getBinderUniforms: () => [], getUniforms: () => [] } : null, f, x ? ['#define ' + x] : []]); });
+  const step = () => {
+    if (!m.style || !m.style.projection || gl.isContextLost()) return; const keep = p.cache, make = WebGL2RenderingContext.prototype.createProgram; let q = null; p.cache = {};
+    as({ createProgram: () => q = make.call(gl), getShaderParameter: yes, getProgramParameter: yes, getUniformLocation: () => null }, () => list.splice(0, 5).forEach(([n, c, f, x]) => { const v = name(f), k = tag(n, c, v, x); if (!f && v === 'mercator' || ready.has(k) || had.has(k)) return; q = null; try { use.call(p, n, c, f, x); } catch (e) {} if (q) ready.set(k, q); })); p.cache = keep; if (list.length) setTimeout(step, 90);
+  };
+  /* the first call only listens to what is being used; the second one asks for the rest */
+  p.lmGo = () => { p.lmGo = null; if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext && m.style && m.style.projection) step(); };
+}; }
 window.LM.rim = (m) => {
   const V = 'attribute vec2 p;uniform vec3 A,B,C;varying vec3 d;void main(){d=A*p.x+B*p.y+C;gl_Position=vec4(p,-1.,1.);}', F = `precision highp float;varying vec3 d;uniform vec3 E,R,U,L;uniform float s,o;
 void main(){vec3 n=normalize(d);vec3 q=E-n*dot(E,n);float b=length(q),x=(b-1.)*s;vec2 w=vec2(dot(q,R),dot(q,U))/max(b,.0001);float k=.14+.86*smoothstep(-.35,.95,dot(w,vec2(-.6,.8)));vec4 c=vec4(0.);
@@ -146,7 +164,7 @@ float l=exp(-pow((x+.7)/1.15,2.))*(.2+.8*k);c.rgb=c.rgb*(1.-l)+vec3(.72,.84,1.)*
     render(gl, a) { const z = m.getZoom(), t = Math.max(0, Math.min(1, (z - 4.5) / 1.1)), o = 1 - t * t * (3 - 2 * t), D = a && a.defaultProjectionData; if (!this.ok || o < .01 || !D || D.projectionTransition < .5 || window.LM.rimOff) return; const I = inv(D.mainMatrix); if (!I) return;
       const c = [0, 1, 2, 3].map(I), E = c[2].slice(0, 3).map((v) => v / c[2][3]), v = (q) => [0, 1, 2].map((i) => q[i] - q[3] * E[i]), A = v(c[0]), B = v(c[1]), C = v([0, 1, 2, 3].map((i) => c[2][i] + c[3][i])); if (dot(C, E) > 0) [A, B, C].forEach((q) => q.forEach((_, i) => { q[i] = -q[i]; }));
       const R = unit(A), U = unit(B), f = unit(C.map((q, i) => q - dot(C, R) * R[i] - dot(C, U) * U[i])), L = unit([0, 1, 2].map((i) => -.5 * R[i] + .66 * U[i] - .6 * f[i])), d = Math.hypot(...E), ca = Math.sqrt(Math.max(.0001, 1 - 1 / (d * d))), u = this.u;
-      gl.useProgram(this.p); gl.uniform3fv(u.A, A); gl.uniform3fv(u.B, B); gl.uniform3fv(u.C, C); gl.uniform3fv(u.E, E); gl.uniform3fv(u.R, R); gl.uniform3fv(u.U, U); gl.uniform3fv(u.L, L); gl.uniform1f(u.s, 1.5 * m.getContainer().clientHeight / (d * ca * ca * ca)); gl.uniform1f(u.o, o); gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, 3); } };
+      gl.useProgram(this.p); gl.uniform3fv(u.A, A); gl.uniform3fv(u.B, B); gl.uniform3fv(u.C, C); gl.uniform3fv(u.E, E); gl.uniform3fv(u.R, R); gl.uniform3fv(u.U, U); gl.uniform3fv(u.L, L); gl.uniform1f(u.s, 1.5 * m.transform.height / (d * ca * ca * ca)); gl.uniform1f(u.o, o); gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, 3); } };
 };
 /* letters, background and button. With ?probar=todo a small bar lets the owner try them; everyone else gets the first ones */
 (() => {
@@ -191,6 +209,110 @@ LM.dealCard = (o, x = {}) => {
   return `<article class="dl-card${x.cls ? ' ' + x.cls : ''}"><div class="top${n ? '' : air ? ' air' : ' no'}"${n || air ? bg(ph[0] || air) : ''}><span>${esc(o.label || 'Off-market deal')}</span>${n > 1 ? `<em>${n} photos</em>` : air ? '<em>Seen from above</em>' : ''}${air ? LM.pin : ''}</div><div class="in"><p class="pr${p ? '' : ' em'}${x.hit ? ' hit' : ''}"><b class="lm-num">${p ? usd(p) : 'Your price'}</b>${p && a ? `<small>${usd(p / a)} an acre</small>` : ''}</p><h3>${a ? num(a) + (a === 1 ? ' acre' : ' acres') + (o.place ? ' in ' : '') : o.place ? 'Land in ' : ''}${esc(o.place || (a ? '' : 'Your land'))}</h3>${rest.length ? `<div class="ths">${rest.map((u, i) => `<i${bg(u)}>${i === 3 && n > 5 ? '+' + (n - 5) : ''}</i>`).join('')}</div>` : ''}${t.length ? `<div class="fx-two">${t.map((q) => `<div${q[1] ? '' : ' class="no"'}><small>${esc(q[0])}</small><b>${esc(q[1] || '—')}</b></div>`).join('')}</div>` : ''}${o.tags && o.tags.length ? `<div class="fx-tags">${o.tags.map((q) => `<span>${esc(q)}</span>`).join('')}</div>` : ''}${x.said || o.text ? `<p class="said">${x.said || esc(o.text)}</p>` : ''}${x.foot || ''}</div></article>`;
 };
 })();
+/* The opening scene, drawn as one globe that really turns. Every point of the screen knows which place of the land it is looking at and takes its color from the pictures of the map. As all the pictures are laid on the same ball, one can turn into the next without the coast ever being seen twice */
+(() => {
+  const VS = `#version 300 es
+in vec2 a;out vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}`;
+  const FS = `#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;
+in vec2 v;out vec4 o;uniform vec2 sz;uniform vec4 K;uniform vec2 el;uniform mat3 B;uniform vec2 lm;
+uniform sampler2D ts,tr,t0,t1,t2,t3,t4;uniform mat3 M0,M1,M2,M3,M4;uniform vec4 K0,K1,K2,K3,K4;uniform vec4 S0,S1,S2,S3,S4;
+vec4 ov(vec4 d,vec4 s,float k){s*=k;return s+d*(1.-s.a);}
+vec2 at(mat3 M,vec4 k,vec3 W,out float z){vec3 q=W*M;z=q.z-k.z/(k.z+k.w);float f=k.z*k.w/(k.w+k.z*(1.-q.z));return vec2(k.x+q.x*f,k.y-q.y*f);}
+float ins(vec2 u){vec2 b=step(vec2(0),u)*step(u,vec2(1));return b.x*b.y;}
+vec4 land(sampler2D T,mat3 M,vec4 k,vec2 s,vec3 W,float c){float z;vec2 u=at(M,k,W,z)/s;return texture(T,u,-.5)*(ins(u)*smoothstep(.002,.02,z)*c);}
+vec4 full(sampler2D T,mat3 M,vec4 k,vec2 s,vec3 W,vec2 n,float r){float z;vec2 p=at(M,k,W,z),q=k.xy+n*k.z/sqrt(1.+2.*k.z/k.w);vec2 u=mix(p,q,smoothstep(.9,.985,r))/s;return texture(T,u,-.5)*ins(u);}
+void main(){vec2 p=v*sz-K.xy,n=p/el.x;float r=length(n),g=K.z/K.w,D=1.+g;p/=K.w;float A=dot(p,p)+1.,d=max(0.,D*D-A*(D*D-g*g)),t=(D-sqrt(d))/A;vec3 W=B*(vec3(p.x*t,-p.y*t,D-t)/g);float c=1.-smoothstep(1.-2./el.x,1.,r);
+vec2 l=.5+n*lm.x;vec4 q=texture(ts,l)*lm.y;
+if(S0.z>0.)q=ov(q,land(t0,M0,K0,S0.xy,W,c),S0.z);if(S1.z>0.)q=ov(q,land(t1,M1,K1,S1.xy,W,c),S1.z);if(S2.z>0.)q=ov(q,land(t2,M2,K2,S2.xy,W,c),S2.z);
+q=ov(q,texture(tr,l),el.y);
+if(S3.z>0.)q=ov(q,full(t3,M3,K3,S3.xy,W,n,r),S3.z);if(S4.z>0.)q=ov(q,full(t4,M4,K4,S4.xy,W,n,r),S4.z);o=q;}`;
+  const D2 = Math.PI / 180, edge = (k) => k.R / Math.sqrt(1 + 2 * k.R / k.q);
+  /* the three directions of a camera: to the right, up and towards us */
+  const basis = (c) => { const l = c[0] * D2, f = c[1] * D2, s = Math.sin(l), C = Math.cos(l), a = Math.sin(f), b = Math.cos(f); return [-s, C, 0, -a * C, -a * s, b, b * C, b * s, a]; };
+  window.LM.reel = (w, h, dpr) => {
+    const el = document.createElement('canvas'), gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }); if (!gl) return null;
+    el.width = Math.round(w * dpr); el.height = Math.round(h * dpr); el.className = 'lm-sh lm-gl2'; el.style.width = w + 'px'; el.style.height = h + 'px';
+    const mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, P = gl.createProgram(); gl.attachShader(P, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(P, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(P)); return null; }
+    gl.useProgram(P); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(P, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    const U = {}, u = (n) => (n in U ? U[n] : (U[n] = gl.getUniformLocation(P, n))), T = {}, max = gl.getParameter(gl.MAX_TEXTURE_SIZE); ['ts', 'tr', 't0', 't1', 't2', 't3', 't4'].forEach((n, i) => gl.uniform1i(u(n), i)); gl.viewport(0, 0, el.width, el.height); gl.disable(gl.BLEND); gl.uniform2f(u('sz'), w, h);
+    const none = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, none); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); let ok = true; el.addEventListener('webglcontextlost', () => { ok = false; });
+    const O = {
+      el, get ok() { return ok; },
+      /* keeps a picture. k: the camera it was taken with; s: its size on the page */
+      put(n, img, k, sw, sh) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v); T[n] = { t, k, s: [sw || w, sh || h], M: k && basis(k.c) }; if (img.width > max || img.height > max) ok = false; },
+      has: (n) => !!T[n],
+      /* one moment. land: up to three pictures, from the bottom to the top; full: up to two, with the edge of the ball included */
+      draw(k, o) {
+        const e = edge(k), bind = (i, x) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x ? x.t : none); }; gl.uniform4f(u('K'), k.x, k.y, k.R, k.q); gl.uniform2f(u('el'), e, o.rim); gl.uniformMatrix3fv(u('B'), false, basis(k.c)); gl.uniform2f(u('lm'), o.half, o.sea == null ? 1 : o.sea); bind(0, T.sea); bind(1, T.rim);
+        for (let i = 0; i < 5; i++) { const q = i < 3 ? (o.land || [])[i] : (o.full || [])[i - 3], x = q && q[1] > .001 && T[q[0]]; bind(i + 2, x); gl.uniform4f(u('S' + i), x ? x.s[0] : 1, x ? x.s[1] : 1, x ? q[1] : 0, 0); if (x) { gl.uniform4f(u('K' + i), x.k.x, x.k.y, x.k.R, x.k.q); gl.uniformMatrix3fv(u('M' + i), false, x.M); } }
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      },
+      end() { if (!ok) return; ok = false; for (const n in T) gl.deleteTexture(T[n].t); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
+    }; return O;
+  };
+})();
+/* The people on the map, all drawn on one clear sheet over it: when the map moves, nothing on the page has to.
+   A pin carries what it wants to look like (lv 1: dot, 2: round with its face; sel, hot, hv, dim; ox, oy: its step aside) and the sheet takes it there softly */
+(() => {
+const LM = window.LM = window.LM || {}; if (typeof document === 'undefined') return;
+const COL = { b: ['#FF3B6B', '255,59,107', '#B3142F'], f: ['#22D3FF', '34,211,255', '#0A5C93'], w: ['#B65CFF', '182,92,255', '#5B21B6'], d: ['#1CF59A', '28,245,154', '#06553A'] }, TAU = Math.PI * 2;
+const kind = (p) => (p.k === 'b' ? (p.d.p ? 'b' : 'f') : p.k), disc = (x, a, b, r) => { if (r <= 0) return; x.beginPath(); x.arc(a, b, r, 0, TAU); x.fill(); };
+/* one dot: its color, a thin white edge and a dark line outside */
+const orb = (x, a, b, s, c) => { const r = s / 2; x.fillStyle = 'rgba(6,9,24,.9)'; disc(x, a, b, r + 1.2); x.fillStyle = '#F8FAFC'; disc(x, a, b, r); x.fillStyle = c; disc(x, a, b, r - Math.min(1.4, Math.max(.9, s * .105))); };
+LM.dots = (m, host) => {
+  const el = document.createElement('canvas'), x = el.getContext('2d'); el.className = 'lm-dots'; m.getCanvasContainer().append(el);
+  let P = [], O = [], W = 0, H = 0, dpr = 1, last = 0, raf = 0, dirty = true, calm = false, font = 'sans-serif', S = {}, drawn = 0;
+  const G = (p) => p.g || (p.g = { a: 0, s: 0, su: 0, f: 0, z: .3, zu: 0, x: p.ox || 0, xu: 0, y: p.oy || 0, yu: 0, m: 1, o: 1, t: 0 });
+  const paper = (w, h, k) => { const c = document.createElement('canvas'); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); const q = c.getContext('2d'); q.scale(k, k); return [c, q]; };
+  /* the small pictures that are stamped: a dot of each color at each size, a face, a price */
+  const stamp = (k, s) => { const id = k + s; if (S[id]) return S[id]; const b = 22 + Math.ceil(s), [c, q] = paper(b, b, dpr), h = b / 2; if (!host.sm) { q.save(); q.shadowColor = 'rgba(0,3,14,.5)'; q.shadowBlur = 6 * dpr; q.shadowOffsetY = 2 * dpr; q.fillStyle = 'rgba(0,3,14,.5)'; disc(q, h, h, s / 2 + .6); q.restore(); } orb(q, h, h, s, COL[k][0]); return S[id] = { c, b }; };
+  const F = 66, FK = () => dpr * 1.25;
+  const face = (p) => {
+    if (p.fs) return p.fs; const k = kind(p), C = COL[k], [c, q] = paper(F, F, FK()), h = F / 2, d = p.d; q.save(); q.shadowColor = `rgba(${C[1]},.42)`; q.shadowBlur = 8 * FK(); q.fillStyle = C[0]; disc(q, h, h, 24); q.restore(); q.fillStyle = C[0]; disc(q, h, h, 24); q.fillStyle = '#0A1020'; disc(q, h, h, 21.5); q.fillStyle = C[2]; disc(q, h, h, 19);
+    if (p.k === 'd') { if (d.ring || d.lng != null) { q.save(); q.translate(h - 13.5, h - 13.5); q.scale(.27, .27); const t = new Path2D(d.ring ? LM.outline(d.ring) : 'M20 30L62 16L84 48L70 84L26 74Z'); q.fillStyle = 'rgba(255,255,255,.2)'; q.fill(t); q.strokeStyle = '#fff'; q.lineWidth = 7; q.lineJoin = 'round'; q.stroke(t); q.restore(); } }
+    else if (p.ph) { q.save(); q.beginPath(); q.arc(h, h, 19, 0, TAU); q.clip(); q.fillStyle = '#fff'; q.fillRect(h - 19, h - 19, 38, 38); q.imageSmoothingQuality = 'high'; const i = p.ph, r = i.width / i.height, far = r > 1.45 || r < .6, bx = r > 1.45 ? 32 : 38, w = far ? Math.min(bx, 38 * r) : Math.max(38, 38 * r), t = w / r; q.drawImage(i, h - w / 2, h - t / 2, w, t); q.restore(); }
+    else if (d.who) { q.fillStyle = '#fff'; q.font = '700 15px ' + font; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; const t = LM.initials(d.who), u = q.measureText(t); q.fillText(t, h, h + (u.actualBoundingBoxAscent - u.actualBoundingBoxDescent) / 2); }
+    return p.fs = c;
+  };
+  /* the photo is brought small, and off to the side, so that it never stops the map */
+  const photo = (p) => { if (p.k === 'd' || !p.d.img || p.pq) return; p.pq = 1; const i = new Image(); i.decoding = 'async'; i.onload = () => { const r = i.naturalWidth / (i.naturalHeight || 1), n = Math.round(48 * FK()), done = (b) => { p.ph = b; p.fs = null; dirty = true; kick(); }; if (!window.createImageBitmap) return done(i); const o = r > 1 ? { resizeHeight: n, resizeWidth: Math.round(n * r) } : { resizeWidth: n, resizeHeight: Math.round(n / r) }; createImageBitmap(i, { ...o, resizeQuality: 'high' }).then(done, () => done(i)); }; i.src = p.d.img; };
+  const pill = (p, t) => { if (p.pl) return p.pl; x.font = '720 12.5px ' + font; const w = Math.ceil(x.measureText(t).width) + 18, [c, q] = paper(w + 20, 48, dpr), g = p.k === 'd', X = 10, Y = 10; q.save(); q.shadowColor = 'rgba(0,2,10,.8)'; q.shadowBlur = 9 * dpr; q.shadowOffsetY = 4 * dpr; q.fillStyle = g ? '#063B2A' : '#0A1020'; q.beginPath(); q.roundRect(X, Y, w, 22, 11); q.fill(); q.restore(); q.strokeStyle = g ? 'rgba(63,226,168,.45)' : 'rgba(255,255,255,.22)'; q.lineWidth = 1; q.beginPath(); q.roundRect(X - .5, Y - .5, w + 1, 23, 11.5); q.stroke(); q.fillStyle = g ? '#A9F7DA' : '#fff'; q.font = '720 12.5px ' + font; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; q.fillText(t, X + w / 2, Y + 15.4); return p.pl = { c, w: w + 20, h: 48 }; };
+  const fresh = () => { if (S.nw) return S.nw; x.font = '800 10px ' + font; const w = Math.ceil(x.measureText('NEW').width + 1) + 14, [c, q] = paper(w + 4, 22, dpr * 1.25); q.fillStyle = '#0A1020'; q.beginPath(); q.roundRect(0, 0, w + 4, 22, 11); q.fill(); q.fillStyle = '#FFE14D'; q.beginPath(); q.roundRect(2, 2, w, 18, 9); q.fill(); q.fillStyle = '#1B1500'; q.font = '800 10px ' + font; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; if ('letterSpacing' in q) q.letterSpacing = '.4px'; q.fillText('NEW', 2 + w / 2 + .2, 14.6); return S.nw = { c, w: w + 4, h: 22 }; };
+  /* where a dot is on the screen */
+  const at = (p) => m.project(p.ll);
+  const order = () => { O = P.filter((p) => p.lv || p.g && (p.g.a > .01 || p.g.f > .01)).sort((a, b) => (a.sel - b.sel) || ((a.hv || a.hot ? 1 : 0) - (b.hv || b.hot ? 1 : 0)) || ((a.lv === 2) - (b.lv === 2)) || ((a.zi ?? (72 - a.d.lat) * 20) - (b.zi ?? (72 - b.d.lat) * 20))); dirty = false; };
+  const BEAT = [[0, 1], [.14, 1.42], [.3, .95], [.44, 1.2], [.64, 1], [1, 1]], beatS = (t) => { for (let i = 1; i < BEAT.length; i++) if (t <= BEAT[i][0]) { const a = BEAT[i - 1], b = BEAT[i], u = (t - a[0]) / (b[0] - a[0]), e = u * u * (3 - 2 * u); return a[1] + (b[1] - a[1]) * e; } return 1; };
+  const draw = () => {
+    const now = performance.now(), dt = Math.min(.034, Math.max(.001, (now - last) / 1000)), move = m.isMoving(), T = m.transform, os = host.os || 10, fs = host.fs || 1, side = host.kk || '', hi = host.hi, wz = host.wzOn, still = !move; last = now; if (dirty) order();
+    x.setTransform(1, 0, 0, 1, 0, 0); if (drawn) x.clearRect(0, 0, el.width, el.height); drawn = 0; let live = false; const e1 = 1 - Math.exp(-dt / .055), jump = calm;
+    const sp = (g, k, u, t, K, D, eps) => { const d = t - g[k]; if (jump || Math.abs(d) < eps && Math.abs(g[u]) < eps * 9) { g[k] = t; g[u] = 0; return; } g[u] += (d * K - g[u] * D) * dt; g[k] += g[u] * dt; live = true; }, fade = (g, k, t) => { const d = t - g[k]; if (jump || Math.abs(d) < .02) { g[k] = t; return; } g[k] += d * e1; live = true; };
+    for (const p of O) {
+      const g = G(p), wait = p.at && now < p.at, lv = wait || p.hid ? 0 : p.lv, big = p.hv || p.hot; if (wait) live = true; else p.at = 0;
+      fade(g, 'a', lv === 1 ? 1 : 0); fade(g, 'f', lv === 2 ? 1 : 0); sp(g, 's', 'su', lv === 1 ? (big ? 1.7 : wz && p.k === 'w' ? 1.75 : p.k === side ? 1.24 : 1) : lv === 2 ? 1.9 : 0, 230, 17, .004); sp(g, 'z', 'zu', lv === 2 ? (p.sel ? 1.22 : big ? 1.12 : 1) : .3, 250, 21, .003); sp(g, 'x', 'xu', p.ox || 0, 190, 25, .06); sp(g, 'y', 'yu', p.oy || 0, 190, 25, .06); fade(g, 'm', p.dim && !p.sel && !big ? .42 : wz && p.k !== 'w' && !big ? .24 : 1);
+      const tag = lv === 2 && (hi || big || p.sel || p.k === 'd') && (!p.nt || p.sel || p.hv); fade(g, 't', tag ? 1 : 0); if (g.a < .01 && g.f < .01) continue;
+      fade(g, 'o', T.isLocationOccluded(p.ll) ? 0 : 1); if (g.o < .01) continue; const c = at(p); let X = c.x + g.x, Y = c.y + g.y; if (X < -60 || Y < -60 || X > W + 60 || Y > H + 60) continue; if (still) { X = Math.round(X * dpr) / dpr; Y = Math.round(Y * dpr) / dpr; }
+      const al = g.m * g.o; drawn++; p.sx = X; p.sy = Y;
+      if (g.a > .01) {
+        let s = g.s; if (p.b0) { const t = (now - p.b0) / 1300, w = (now - p.b0) / 1600; if (w >= 1) p.b0 = 0; else { live = true; if (t < 1) s *= beatS(t); const e = 1 - (1 - w) * (1 - w), r = os * 2.1 * (.22 + .78 * e); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = .95 * (1 - e) * al; x.lineWidth = 2 * (.3 + .7 * e); x.strokeStyle = COL[kind(p)][0]; x.beginPath(); x.arc(X, Y, r, 0, TAU); x.stroke(); } }
+        x.globalAlpha = g.a * al; if (Math.abs(s - 1) < .006) { const q = stamp(kind(p), os), b = q.b; x.setTransform(1, 0, 0, 1, 0, 0); if (still) x.drawImage(q.c, Math.round((X - b / 2) * dpr), Math.round((Y - b / 2) * dpr)); else x.drawImage(q.c, (X - b / 2) * dpr, (Y - b / 2) * dpr); } else if (s > .02) { x.setTransform(dpr, 0, 0, dpr, 0, 0); orb(x, X, Y, os * s, COL[kind(p)][0]); }
+      }
+      if (g.f > .01) {
+        const q = face(p), z = g.z * fs * (p.k0 || 1), b = F * z; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.globalAlpha = g.f * al; x.imageSmoothingQuality = 'high'; x.drawImage(q, X - b / 2, Y - b / 2, b, b);
+        if (g.t > .01) { const t = host.tagOf(p); if (t) { const l = pill(p, t); x.globalAlpha = g.t * g.f * al; const px = X - l.w / 2, py = Y + (p.sel ? 34 : 27 * fs + 1) - 10 - (1 - g.t) * 6; x.drawImage(l.c, Math.round(px * dpr) / dpr, Math.round(py * dpr) / dpr, l.c.width / dpr, l.c.height / dpr); } }
+        if (p.d.isNew) { const l = fresh(); x.globalAlpha = g.f * al; x.drawImage(l.c, X + (p.sel ? 12 : 8) * Math.min(1, g.z), Y - (p.sel ? 40 : 34) * fs, l.w, l.h); }
+      }
+    }
+    x.globalAlpha = 1; if (live) kick(); else if (O.some((p) => !p.lv && p.g && p.g.a < .01 && p.g.f < .01)) dirty = true;
+  };
+  /* while something is still settling. When the map moves, its own frames already draw us */
+  const kick = () => { if (raf || m.isMoving()) return; raf = requestAnimationFrame(() => { raf = 0; if (!m.isMoving()) draw(); }); };
+  const size = () => { const w = host.w, h = host.h, d = host.pr(); if (w === W && h === H && d === dpr) return; if (d !== dpr) { S = {}; P.forEach((p) => { p.fs = p.pl = null; }); } W = w; H = h; dpr = d; el.width = Math.round(w * d); el.height = Math.round(h * d); el.style.width = w + 'px'; el.style.height = h + 'px'; drawn = 0; draw(); };
+  const type = () => { font = getComputedStyle(host.root).fontFamily || font; S = {}; P.forEach((p) => { p.fs = p.pl = null; }); };
+  m.on('render', draw); m.on('moveend', () => setTimeout(kick, 0)); type(); calm = !!host.calm(); size(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { type(); dirty = true; kick(); });
+  return { el, set(l) { P = l; dirty = true; kick(); }, kick() { dirty = true; kick(); }, size, photo, draw, get n() { return O.length; }, end() { cancelAnimationFrame(raf); el.remove(); } };
+};
+})();
 /* A piece of land as a surveyor draws it: one clean line over a fine grid.
    A lot shows its real outline with the length of each side. A buy box or a marketing area shows the county and the exact spot in it. */
 (() => {
@@ -204,24 +326,25 @@ const inside = (R, x, y) => { let v = false; for (const r of R) for (let i = 0, 
 const corners = (r, t) => { const n = r.length, far = (i, j) => { let m = 0, at = -1; const [ax, ay] = r[i % n], [bx, by] = r[j % n], l = Math.hypot(bx - ax, by - ay) || 1e-6; for (let k = i + 1; k < j; k++) { const [x, y] = r[k % n], d = Math.abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / l; if (d > m) { m = d; at = k; } } return [m, at]; }, cut = (i, j) => { const [m, k] = far(i, j); return m > t ? [...cut(i, k), ...cut(k, j)] : [i]; }; let a = 0, b = 0, q = 0; r.forEach((p, i) => { const d = Math.hypot(p[0] - r[0][0], p[1] - r[0][1]); if (d > q) { q = d; b = i; } }); q = 0; r.forEach((p, i) => { const d = Math.hypot(p[0] - r[b][0], p[1] - r[b][1]); if (d > q) { q = d; a = i; } }); if (a > b) [a, b] = [b, a]; return [...cut(a, b), ...cut(b, a + n)].map((i) => i % n); };
 /* o: at [lng, lat], mi (radius) or ring (outline of a lot), tone, face {img, ini}, tag (price), blank (nothing drawn yet) */
 LM.slab = (o) => {
-  const id = 'sb' + (++N), c = TONE[o.tone || 'red'], W = 400, H = 267, X = W / 2, Y = H / 2, dark = o.tone === 'green' ? '#03150E' : '#fff', lab = esc(o.label || 'Outline of the area');
-  const grid = `<path d="${Array.from({ length: 17 }, (q, i) => `M${12 + i * 23.5} 0V${H}`).join('')}${Array.from({ length: 11 }, (q, i) => `M0 ${16 + i * 23.5}H${W}`).join('')}" stroke="#fff" stroke-opacity=".045" stroke-width="1"/>`, wrap = (body, top = '', k = '') => `<svg class="sb ${k} ${o.cls || ''}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${lab}"><defs><clipPath id="${id}a"><rect width="${W}" height="${H}"/></clipPath></defs><g clip-path="url(#${id}a)"><rect class="bg" width="${W}" height="${H}" fill="#0B0C0E"/>${grid}${body}</g>${top}</svg>`;
+  const id = 'sb' + (++N), c = TONE[o.tone || 'red'], bare = o.bare, W = o.w || 400, H = o.h || 267, X = W / 2, Y = H / 2, dark = o.tone === 'green' ? '#03150E' : '#fff', lab = esc(o.label || 'Outline of the area');
+  const grid = `<path d="${Array.from({ length: 17 }, (q, i) => `M${12 + i * 23.5} 0V${H}`).join('')}${Array.from({ length: 11 }, (q, i) => `M0 ${16 + i * 23.5}H${W}`).join('')}" stroke="#fff" stroke-opacity=".045" stroke-width="1"/>`, wrap = (body, top = '', k = '') => `<svg class="sb ${k} ${o.cls || ''}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${lab}"><defs><clipPath id="${id}a"><rect width="${W}" height="${H}"/></clipPath></defs><g clip-path="url(#${id}a)">${bare ? '' : `<rect class="bg" width="${W}" height="${H}" fill="#0F131D"/>${grid}`}${body}</g>${top}</svg>`;
   if (o.blank) { const R = 92, d = 2 * Math.PI * R / 48; return wrap(`<circle cx="${X}" cy="${Y}" r="${R}" fill="${c[0]}" fill-opacity=".1"/><circle cx="${X}" cy="${Y}" r="${R}" fill="none" stroke="${c[0]}" stroke-width="3" stroke-dasharray="${f(d * .58)} ${f(d * .42)}" stroke-linecap="round"/>`, `<g class="fl"><circle cx="${X}" cy="${Y}" r="31" fill="${c[0]}"/><path d="M${X - 12} ${Y}h24M${X} ${Y - 12}v24" stroke="${dark}" stroke-width="4.6" stroke-linecap="round"/></g>`, 'bl'); }
-  const face = o.face, fr = 31, fx = 45, fy = H - 45, who = face ? `<g class="fc"><circle cx="${fx}" cy="${fy}" r="${fr + 4}" fill="#0B0C0E"/><circle cx="${fx}" cy="${fy}" r="${fr}" fill="${c[0]}"/><circle cx="${fx}" cy="${fy}" r="${fr - 3}" fill="${c[2]}"/>${face.svg ? `<g transform="translate(${fx - 14.4} ${fy - 14.4}) scale(1.2)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${face.svg}</g>` : `<text x="${fx}" y="${fy + 7.4}" text-anchor="middle" font-size="21" font-weight="720" fill="#fff">${esc(face.ini || '')}</text>`}${face.img ? `<clipPath id="${id}f"><circle cx="${fx}" cy="${fy}" r="${fr - 3}"/></clipPath><image href="${esc(face.img)}" x="${fx - fr + 3}" y="${fy - fr + 3}" width="${2 * fr - 6}" height="${2 * fr - 6}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id}f)" onerror="this.remove()"/>` : ''}</g>` : '', tagAt = (x, y) => { if (!o.tag) return ''; const w = 24 + o.tag.length * 12.6; return `<g class="fl"><rect x="${f(x - w / 2)}" y="${f(y - 18)}" width="${f(w)}" height="36" rx="11" fill="${c[0]}"/><text x="${f(x)}" y="${f(y + 7.4)}" text-anchor="middle" font-size="21" font-weight="740" letter-spacing="-.3" fill="${dark}">${esc(o.tag)}</text></g>`; };
+  const face = o.face, fr = 31, fx = 45, fy = H - 45, who = face ? `<g class="fc"><circle cx="${fx}" cy="${fy}" r="${fr + 4}" fill="#0F131D"/><circle cx="${fx}" cy="${fy}" r="${fr}" fill="${c[0]}"/><circle cx="${fx}" cy="${fy}" r="${fr - 3}" fill="${c[2]}"/>${face.svg ? `<g transform="translate(${fx - 14.4} ${fy - 14.4}) scale(1.2)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${face.svg}</g>` : `<text x="${fx}" y="${fy + 7.4}" text-anchor="middle" font-size="21" font-weight="720" fill="#fff">${esc(face.ini || '')}</text>`}${face.img ? `<clipPath id="${id}f"><circle cx="${fx}" cy="${fy}" r="${fr - 3}"/></clipPath><image href="${esc(face.img)}" x="${fx - fr + 3}" y="${fy - fr + 3}" width="${2 * fr - 6}" height="${2 * fr - 6}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id}f)" onerror="this.remove()"/>` : ''}</g>` : '', tagAt = (x, y) => { if (!o.tag) return ''; const w = 24 + o.tag.length * 12.6; return `<g class="fl"><rect x="${f(x - w / 2)}" y="${f(y - 18)}" width="${f(w)}" height="36" rx="11" fill="${c[0]}"/><text x="${f(x)}" y="${f(y + 7.4)}" text-anchor="middle" font-size="21" font-weight="740" letter-spacing="-.3" fill="${dark}">${esc(o.tag)}</text></g>`; };
   const line = (d, w = 2.6) => `<path class="in" d="${d}" fill="${c[0]}" fill-opacity=".1"/><path class="ln" d="${d}" pathLength="1" fill="none" stroke="${c[0]}" stroke-width="${w}" stroke-linejoin="round"/><path class="pen" d="${d}" pathLength="1" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>`;
   /* a lot: real outline, real lengths */
   if (o.ring && o.ring.length > 3) {
     const ft = 364584, la = o.ring[0][1], lo = o.ring[0][0], k = Math.cos(la * D); let r = o.ring.map((q) => [(q[0] - lo) * k * ft, -(q[1] - la) * ft]); if (Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1]) < 1) r = r.slice(0, -1);
-    const A = r.map((q) => q[0]), B = r.map((q) => q[1]), x0 = Math.min(...A), y0 = Math.min(...B), w = Math.max(...A) - x0 || 1, h = Math.max(...B) - y0 || 1, z = Math.min((W - 130) / w, (H - 104) / h), ox = X - w * z / 2, oy = Y - 6 - h * z / 2, p = r.map((q) => [ox + (q[0] - x0) * z, oy + (q[1] - y0) * z]), C = corners(p, 4.2), S = C.map((i, n) => { const j = C[(n + 1) % C.length], a = p[i], b = p[j]; let l = 0; for (let t = i; t !== j; t = (t + 1) % r.length) { const u = r[t], v = r[(t + 1) % r.length]; l += Math.hypot(v[0] - u[0], v[1] - u[1]); } return { a, b, l, px: Math.hypot(b[0] - a[0], b[1] - a[1]) }; }).sort((a, b) => b.px - a.px), L = [];
+    const A = r.map((q) => q[0]), B = r.map((q) => q[1]), x0 = Math.min(...A), y0 = Math.min(...B), w = Math.max(...A) - x0 || 1, h = Math.max(...B) - y0 || 1, z = Math.min((W - (bare ? 20 : 130)) / w, (H - (bare ? 20 : 104)) / h), ox = X - w * z / 2, oy = Y - (bare ? 0 : 6) - h * z / 2, p = r.map((q) => [ox + (q[0] - x0) * z, oy + (q[1] - y0) * z]), C = corners(p, 4.2), S = C.map((i, n) => { const j = C[(n + 1) % C.length], a = p[i], b = p[j]; let l = 0; for (let t = i; t !== j; t = (t + 1) % r.length) { const u = r[t], v = r[(t + 1) % r.length]; l += Math.hypot(v[0] - u[0], v[1] - u[1]); } return { a, b, l, px: Math.hypot(b[0] - a[0], b[1] - a[1]) }; }).sort((a, b) => b.px - a.px), L = [];
     for (const q of S) { if (L.length > 5 || q.px < 40) break; const mx = (q.a[0] + q.b[0]) / 2, my = (q.a[1] + q.b[1]) / 2; let nx = -(q.b[1] - q.a[1]) / q.px, ny = (q.b[0] - q.a[0]) / q.px; if (inside([p], mx + nx * 5, my + ny * 5)) { nx = -nx; ny = -ny; } const x = mx + nx * 15, y = my + ny * 15; let t = Math.atan2(q.b[1] - q.a[1], q.b[0] - q.a[0]) / D; if (t > 90) t -= 180; if (t <= -90) t += 180; if (x < 16 || x > W - 16 || y < 12 || y > H - 10 || (o.tag && Math.abs(x - X) < 22 + o.tag.length * 6.6 && Math.abs(y - Y + 6) < 34) || L.some((v) => Math.hypot(v[0] - x, v[1] - y) < 40)) continue; L.push([x, y, t, Math.round(q.l).toLocaleString('en-US') + ' ft']); }
+    if (bare) return wrap(line(path(p), 2.2), '', 'pl');
     const nice = [20, 50, 100, 200, 300, 500, 1000, 2000, 3000, 5000].filter((v) => v * z < 100).pop() || 10, bw = nice * z, d = path(p);
     return wrap(`${line(d)}<g class="rd" fill="#fff" stroke="${c[0]}" stroke-width="2">${C.slice(0, 24).map((i) => `<circle cx="${f(p[i][0])}" cy="${f(p[i][1])}" r="3.3"/>`).join('')}</g><g class="rd" text-anchor="middle" fill="#E9ECF1" font-size="13.5" font-weight="600">${L.map(([x, y, t, v]) => `<text x="${f(x)}" y="${f(y + 4.7)}" transform="rotate(${f(t)} ${f(x)} ${f(y)})">${v}</text>`).join('')}</g><g class="rd" stroke="#C9CDD5" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M${W - 26} 44V18M${W - 31.5} 24.500L${W - 26} 18l5.500 6.500M18 ${H - 25}v5h${f(bw)}v-5"/></g><text class="rd" x="${f(18 + bw + 9)}" y="${H - 16.5}" fill="#C9CDD5" font-size="13" font-weight="600">${nice.toLocaleString('en-US')} ft</text>`, tagAt(ox + w * z / 2, oy + h * z / 2) + who, 'pl');
   }
   /* a buy box, an area or a lot without its outline: the county, and the spot in it */
   const g = o.geo || LM.geo, u = 2.858; if (!g || !g.counties || !LM.fwd) return wrap(line(path(Array.from({ length: 72 }, (q, i) => [X + 78 * Math.cos(i * 5 * D), Y + 78 * Math.sin(i * 5 * D)]))), who);
   const [cx, cy] = LM.fwd(o.at[0], o.at[1]), all = []; for (const a in g.counties) for (const q of g.counties[a]) { const d = Math.hypot(q[1] - cx, q[2] - cy); if (d < 74) all.push([d, q]); } all.sort((a, b) => a[0] - b[0]); let own = null; for (const q of all.slice(0, 16)) { q[2] = pts(q[1][3], g.q); if (!own && inside(q[2], cx, cy)) own = q; } if (!own) own = all[0]; if (!own) return wrap('', who);
-  const O = own[2] || (own[2] = pts(own[1][3], g.q)), F = O.flat(), rr = (o.mi || 1) / u, bx = [Math.min(...F.map((q) => q[0]), cx - rr), Math.max(...F.map((q) => q[0]), cx + rr), Math.min(...F.map((q) => q[1]), cy - rr), Math.max(...F.map((q) => q[1]), cy + rr)], mx = (bx[0] + bx[1]) / 2, my = (bx[2] + bx[3]) / 2, sx = X + (face ? 22 : 0), z = Math.min((face ? 250 : 280) / (bx[1] - bx[0]), 206 / (bx[3] - bx[2])), to = (q) => [sx + (q[0] - mx) * z, Y + (q[1] - my) * z], near = all.filter((q) => q !== own && Math.abs(q[1][1] - mx) < W / 2 / z + 14 && Math.abs(q[1][2] - my) < H / 2 / z + 14).map((q) => (q[2] || pts(q[1][3], g.q)).map((r) => path(thin(r.map(to), 1.4))).join('')).join(''), [px, py] = to([cx, cy]), r = Math.max(rr * z, 9), mt = o.mi >= .4 && !o.plain ? (Math.round(o.mi * 10) / 10) + ' mi' : '', tw = mt.length * 7.6 + 16, side = px + r + tw + 12 > W ? -1 : 1, tx = px + side * (r + tw / 2 + 7);
-  return wrap(`<path d="${near}" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1.1"/>${line(O.map((q) => path(thin(q.map(to), 1.1))).join(''))}`, `<g class="fl" style="transform-origin:${f(px)}px ${f(py)}px"><circle cx="${f(px)}" cy="${f(py)}" r="${f(r)}" fill="${c[0]}" fill-opacity=".34" stroke="${c[0]}" stroke-width="2.4"/><circle cx="${f(px)}" cy="${f(py)}" r="3.6" fill="#fff"/></g>${mt ? `<g class="rd"><rect x="${f(tx - tw / 2)}" y="${f(py - 12.5)}" width="${f(tw)}" height="25" rx="8" fill="#000" fill-opacity=".78"/><text x="${f(tx)}" y="${f(py + 5)}" text-anchor="middle" font-size="14" font-weight="680" fill="#fff">${mt}</text></g>` : ''}${o.tag ? tagAt(px, py - r - 26) : ''}${who}`, 'ct');
+  const O = own[2] || (own[2] = pts(own[1][3], g.q)), F = O.flat(), rr = (o.mi || 1) / u, bx = [Math.min(...F.map((q) => q[0]), cx - rr), Math.max(...F.map((q) => q[0]), cx + rr), Math.min(...F.map((q) => q[1]), cy - rr), Math.max(...F.map((q) => q[1]), cy + rr)], mx = (bx[0] + bx[1]) / 2, my = (bx[2] + bx[3]) / 2, sx = X + (face ? 22 : 0), z = Math.min((bare ? W - 16 : face ? 250 : 280) / (bx[1] - bx[0]), (bare ? H - 14 : 206) / (bx[3] - bx[2])), to = (q) => [sx + (q[0] - mx) * z, Y + (q[1] - my) * z], near = all.filter((q) => q !== own && Math.abs(q[1][1] - mx) < W / 2 / z + 14 && Math.abs(q[1][2] - my) < H / 2 / z + 14).map((q) => (q[2] || pts(q[1][3], g.q)).map((r) => path(thin(r.map(to), 1.4))).join('')).join(''), [px, py] = to([cx, cy]), r = Math.max(rr * z, bare ? 5.5 : 9), mt = o.mi >= .4 && !o.plain ? (Math.round(o.mi * 10) / 10) + ' mi' : '', tw = mt.length * 7.6 + 16, side = px + r + tw + 12 > W ? -1 : 1, tx = px + side * (r + tw / 2 + 7);
+  return wrap(`<path d="${near}" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1.1"/>${line(O.map((q) => path(thin(q.map(to), 1.1))).join(''), bare ? 2 : 2.6)}`, `<g class="fl" style="transform-origin:${f(px)}px ${f(py)}px"><circle cx="${f(px)}" cy="${f(py)}" r="${f(r)}" fill="${c[0]}" fill-opacity=".34" stroke="${c[0]}" stroke-width="2.4"/><circle cx="${f(px)}" cy="${f(py)}" r="${bare ? 2.2 : 3.6}" fill="#fff"/></g>${mt ? `<g class="rd"><rect x="${f(tx - tw / 2)}" y="${f(py - 12.5)}" width="${f(tw)}" height="25" rx="8" fill="#000" fill-opacity=".78"/><text x="${f(tx)}" y="${f(py + 5)}" text-anchor="middle" font-size="14" font-weight="680" fill="#fff">${mt}</text></g>` : ''}${o.tag ? tagAt(px, py - r - 26) : ''}${who}`, 'ct');
 };
 /* how many buyers would look at land in each county: 3 the most, 1 a few. Theirs and the ones around them */
 LM.heat = (g) => { if (g.hm && g.hmb === g.boxes) return g.hm; const m = new Map(), B = g.boxes, mi = g.mi || 2.858, r = 120 / mi; for (const a in g.counties) for (const c of g.counties[a]) { let s = 0; for (const b of B) { const x = Math.abs(c[1] - b.x), y = Math.abs(c[2] - b.y); if (x > r || y > r) continue; const d = Math.hypot(x, y); if (d < r) s += Math.pow(1 - d / r, 1.6); } if (s > .1) m.set(a + c[0], s > 1.55 ? 3 : s > .62 ? 2 : 1); } g.hmb = B; return g.hm = m; };
@@ -231,10 +354,15 @@ LM.state3 = (g, a, n, o = {}) => {
   const s = g.states.find((q) => q.a === a), R = pts(s.d, g.q), X = R.flat().map((p) => p[0]), Y = R.flat().map((p) => p[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), k = Math.min(400 / (x1 - x0), 320 / (y1 - y0)), to = (p) => [(p[0] - x0) * k, (p[1] - y0) * k], H = LM.heat(g), L = ['', '', '', ''], mesh = [], base = R.map((r) => path(thin(r.map(to), .8))).join(''); let i = 0; const own = [];
   for (const c of g.counties[a] || []) { const r = pts(c[3], g.q).map((q) => thin(q.map(to), .9)), d = r.map(path).join(''); mesh.push(d); if (n[c[0]]) { if (!o.hot || o.hot === c[0]) own.push([c, d, r]); else L[3] += ''; } if (!(n[c[0]] && (!o.hot || o.hot === c[0]))) { const l = H.get(a + c[0]) || (n[c[0]] ? 1 : 0); if (l) L[l - 1] += d; } }
   own.sort((p, q) => p[0][1] - q[0][1]); const w = (x1 - x0) * k, h = (y1 - y0) * k;
-  return `<svg class="sb st3" viewBox="-5 -5 ${f(w + 10)} ${f(h + 10)}" role="img" aria-label="${esc(o.label || s.n)}"><path d="${base}" fill="#24262A"/>${[0, 1, 2].map((l) => (L[l] ? `<path d="${L[l]}" fill="${LM.HOT[l]}"${o.hot ? ' opacity=".62"' : ''}/>` : '')).join('')}<path d="${mesh.join('')}" fill="none" stroke="#D4DAE5" stroke-opacity=".2" stroke-width=".8"/><g class="up">${own.map(([c, d]) => `<path style="--i:${i++}" d="${d}" fill="${n[c[0]] > 2 ? '#FF7386' : '#FF3B55'}" stroke="#FFB9C3" stroke-width="1" stroke-linejoin="round"/>`).join('')}</g><path d="${base}" fill="none" stroke="#DBE0E8" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+  return `<svg class="sb st3" viewBox="-5 -5 ${f(w + 10)} ${f(h + 10)}" role="img" aria-label="${esc(o.label || s.n)}"><path d="${base}" fill="#283143"/>${[0, 1, 2].map((l) => (L[l] ? `<path d="${L[l]}" fill="${LM.HOT[l]}"${o.hot ? ' opacity=".62"' : ''}/>` : '')).join('')}<path d="${mesh.join('')}" fill="none" stroke="#D4DAE5" stroke-opacity=".2" stroke-width=".8"/><g class="up">${own.map(([c, d]) => `<path style="--i:${i++}" d="${d}" fill="${n[c[0]] > 2 ? '#FF7386' : '#FF3B55'}" stroke="#FFB9C3" stroke-width="1" stroke-linejoin="round"/>`).join('')}</g><path d="${base}" fill="none" stroke="#DBE0E8" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 };
-/* drawn when they are about to be seen; the line is traced when they are */
-LM.tile = (el, make) => { if (!el || el.__t) return; el.__t = 1; const near = new IntersectionObserver((es) => { if (!es.some((e) => e.isIntersecting)) return; near.disconnect(); el.innerHTML = make(); const im = el.querySelector('.bs image'); let ok = !im, vis = 0; const up = () => { if (ok && vis) requestAnimationFrame(() => el.classList.add('in')); }; if (im) { el.classList.add('wait'); const got = () => { if (ok) return; ok = 1; el.classList.remove('wait'); up(); }; im.addEventListener('load', got); im.addEventListener('error', got); setTimeout(got, 3500); } const seen = new IntersectionObserver((q) => { if (!q.some((e) => e.isIntersecting)) return; seen.disconnect(); vis = 1; up(); }, { threshold: .3 }); seen.observe(el); }, { rootMargin: '600px 0px' }); near.observe(el); };
+/* drawn when they are about to be seen; the line is traced when they are. Two watchers for all of them */
+{ let near = null, seen = null; const up = (el) => { if (el.__ok && el.__vis) requestAnimationFrame(() => el.classList.add('in')); };
+LM.tile = (el, make) => {
+  if (!el || el.__t) return; el.__t = 1; el.__mk = make; el.__vis = 0;
+  if (!near) { near = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; const q = e.target; near.unobserve(q); q.innerHTML = q.__mk(); const im = q.querySelector('.bs image'); q.__ok = !im; if (im) { q.classList.add('wait'); const got = () => { if (q.__ok) return; q.__ok = 1; q.classList.remove('wait'); up(q); }; im.addEventListener('load', got); im.addEventListener('error', got); setTimeout(got, 3500); } seen.observe(q); }), { rootMargin: '600px 0px' }); seen = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; seen.unobserve(e.target); e.target.__vis = 1; up(e.target); }), { threshold: .3 }); }
+  near.observe(el);
+}; }
 /* aerial photo of a box of ground, dx and dy in degrees from its middle (USGS imagery) */
 LM.view = (x, y, dx, dy, w, h) => 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox=' + [x - dx, y - dy, x + dx, y + dy].map((v) => v.toFixed(5)).join(',') + `&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`;
 })();
@@ -524,7 +652,7 @@ const F = LM.flow = {
     if (this.m) { this.m.resize(); return this.mok ? cb() : this.m.once('style.load', () => setTimeout(cb, 30)); } if (!window.maplibregl) return;
     let m; try { m = this.m = new maplibregl.Map({ container: this.$('.fx-gl'), style: LM.mapStyle(innerWidth < 700), center: [-90, 36.500], zoom: 3.4, maxZoom: 18.4, dragRotate: false, pitchWithRotate: false, attributionControl: false, pixelRatio: Math.min(devicePixelRatio || 1, innerWidth < 700 ? 2 : 3) }); LM.quick(m); } catch (e) { return; } LM.fx = m;
     m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left'); LM.credits(m); m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right'); m.touchZoomRotate.disableRotation(); this.mk = [];
-    m.on('style.load', () => { this.mok = true; const f = LM.stateF(LM.geo); for (const k of ['states', 'names']) m.getSource(k).setData(f[k]); if (LM.land) m.getSource('land').setData(LM.land); cb(); });
+    { const g = this.$('.fx-gl'), on = () => g.classList.add('on'); m.once('idle', on); setTimeout(on, 1700); } m.on('style.load', () => { this.mok = true; const f = LM.stateF(LM.geo); for (const k of ['states', 'names']) m.getSource(k).setData(f[k]); if (LM.land) m.getSource('land').setData(LM.land); cb(); });
     m.on('click', (e) => { if (this.kind === 'send') { if (this.i === 1) this.putS(e.lngLat.lng, e.lngLat.lat, 'map'); return; } if (this.i) return; if (this.kind === 'worth') this.putV(e.lngLat.lng, e.lngLat.lat, 'map'); else if (this.kind === 'deal') this.put(e.lngLat.lng, e.lngLat.lat, 'map'); else if (this.land_() && this.b.mode === 'r') this.drop(e.lngLat.lng, e.lngLat.lat); }); this.pen(m); m.on('moveend', () => { LM.pieces(m, LM.geo); if (this.kind === 'send') this.spread(); });
   },
   /* the lot from above helps to put the pin or draw the area in the right place */
@@ -532,6 +660,11 @@ const F = LM.flow = {
   clear() { (this.mk || []).forEach((p) => p.remove()); this.mk = []; },
   fc(a) { return { type: 'FeatureCollection', features: a }; }, poly(r, p = {}) { return { type: 'Feature', properties: p, geometry: { type: 'Polygon', coordinates: [r] } }; },
   see(pts, max, ms) { if (!this.m) return; this.m.resize(); const b = new maplibregl.LngLatBounds(); pts.forEach((p) => b.extend(p)); const w = this.$('.fx-map').clientWidth, s = w < 700; this.m.fitBounds(b, { padding: s ? { top: this.land_() && !this.i ? 140 : 84, bottom: this.kind === 'send' ? 56 : 44, left: 44, right: 44 } : { top: 150, bottom: 120, left: 120, right: 120 }, maxZoom: max || 13, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms ?? 1300 }); },
+  /* the same, in the part of the map that the form and its card leave free */
+  frame(pts, max, ms) {
+    if (!this.m) return; this.m.resize(); const w = this.$('.fx-map').clientWidth, h = this.$('.fx-map').clientHeight, a = this.$('.fx-cols>aside'), W = a ? a.offsetWidth + 32 : 0, H = a ? a.offsetHeight + 32 : 0, side = w - W > 430, b = new maplibregl.LngLatBounds(); pts.forEach((p) => b.extend(p));
+    this.m.fitBounds(b, { padding: { top: 64, right: 64, left: side ? W + 64 : 64, bottom: side ? 64 : Math.min(H + 40, h - 220) }, maxZoom: max || 13, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms ?? 1100 });
+  },
   search(v) {
     const r = this.$('.fx-res'); v = v.trim(); if (!v) { r.hidden = true; return; } const adr = LM.isAddress(v), loc = LM.places(v), show = (l, end) => { this.found = l; r.innerHTML = l.map((o, i) => `<button data-a="place:${i}">${I.pin}<span><b>${esc(o.t)}</b><small>${esc(o.s)}</small></span></button>`).join('') + (adr ? `<button data-a="lookup">${I.find}<span><b>Find “${esc(v)}”</b><small>Search this address</small></span></button>` : !l.length && v.length > 1 ? `<p>${end ? 'No matches. Try a city, county or ZIP.' : 'Searching…'}</p>` : ''); r.hidden = !r.innerHTML; };
     show(loc); if (v.length > 1 && !adr) LM.geocode(v).then((g) => { if (g && this.$('.fx-find input').value.trim() === v) show([...loc.filter((o, i) => i < 3), ...g].slice(0, 7), true); });
@@ -652,7 +785,7 @@ const M = LM.msg = {
   },
   close(pop) { if (!this.el || !this.el.classList.contains('on')) return; this.el.classList.remove('on'); LM.still(false); LM.pop(); if (this.pushed && !pop) { this.pushed = false; LM.back(); } this.pushed = false; if (this.last && this.last.focus) this.last.focus({ preventScroll: true }); },
   head() { const d = this.d, o = this.o; return `<header>${av({ who: d.who, img: d.img, p: d.p }, 'md ' + (o.tone || ''))}<div><b>${esc(d.who || 'LandMatch member')}</b><small>${esc(o.kind.replace(/ \(.*/, ''))} in ${esc(o.where)}</small></div><button class="lm-ic" data-m="x" aria-label="Close">${I.x}</button></header>`; },
-  draw(v) { const o = this.o; this.el.innerHTML = `<section>${this.head()}<div class="mg-list"><div class="mg-sum"><small>${o.sumT}</small><b>${esc(o.sum[0].toUpperCase() + o.sum.slice(1))}</b></div><div class="mg-say"><p>Start with one of these, or write your own.</p>${o.say.map((q, i) => `<button data-m="${i}">${esc(q[0])}</button>`).join('')}</div></div><div class="mg-form"><textarea rows="3" maxlength="4000" aria-label="Your message" placeholder="Write a message…">${esc(v)}</textarea><button class="lm-btn lm-red" data-m="send">Send${I.go}</button></div><p class="mg-fine" role="status">${A.me ? 'It goes straight to their LandMatch inbox and email.' : 'You create your free account only when you press Send.'}</p></section>`; this.type(); },
+  draw(v) { const o = this.o; this.el.innerHTML = `<section class="mg-w ${o.tone || (this.d.p ? 'pro' : 'free')}">${this.head()}<div class="mg-b"><div class="mg-sum"><small>${o.sumT}</small><b>${esc(o.sum[0].toUpperCase() + o.sum.slice(1))}</b></div><label for="mgt">Your message</label><textarea id="mgt" rows="4" maxlength="4000" placeholder="Write it here, or start with one of these">${esc(v)}</textarea><div class="mg-say">${o.say.map((q, i) => `<button type="button" data-m="${i}">${esc(q[0])}</button>`).join('')}</div></div><footer><p class="mg-fine" role="status">${A.me ? 'It goes to their LandMatch inbox and their email.' : 'You create your free account only when you press Send.'}</p><button class="lm-btn lm-red" data-m="send">Send${I.go}</button></footer></section>`; this.type(); },
   type() { const t = this.el.querySelector('textarea'), b = this.el.querySelector('[data-m=send]'); if (t) b.disabled = t.value.trim().length < 2; },
   async go() {
     const t = this.el.querySelector('textarea'), v = t ? t.value.trim() : '', o = this.o, b = this.el.querySelector('[data-m=send]'), f = this.el.querySelector('.mg-fine'), who = this.d.who && this.d.who !== 'LandMatch member' ? this.d.who : 'them'; if (v.length < 2 || this.busy) return; this.busy = true; const say = (x) => { f.textContent = x; f.classList.toggle('bad', !!x); };
@@ -736,8 +869,10 @@ Object.assign(F, {
   facts() {
     const l = this.l; if (!l.at || !l.co) return this.tell('Drop the pin on the land first.'); this.i = 1; this.el.dataset.lay = 'form'; this.steps(DS, 1); this.tools(); this.$('.fx-note').textContent = '';
     this.paint(`<div class="fx-cols dl"><form><h1>${l.id ? 'Edit your deal' : own(this, 'Tell buyers about your land', 'Tell buyers about it')}</h1><p class="sub">Add photos and write it like a text to a buyer. We turn your words into the list below.</p><div class="dl-ph"></div><input id="lph" type="file" accept="image/*" multiple hidden><div class="dl-tx"><textarea id="lwo" rows="5" maxlength="3000" aria-label="Your deal in your own words" placeholder="Paved road, power at the road, no flood zone. Zoned AR. ${own(this, '$39,500 cash or seller financing. I’m the owner.', '$39,500 cash, close in 14 days. Assignment.')}">${esc(l.words)}</textarea></div><div class="dl-hid"></div><div class="dl-key"><label class="usd"><span>Asking price</span><div>$<input id="lpr" value="${esc(l.price)}" placeholder="39,500" inputmode="numeric" autocomplete="off"></div></label><label><span>Acres</span><div><input id="lac" value="${esc(l.ac)}" placeholder="3.2" inputmode="decimal" autocomplete="off"></div></label></div>${PARTS.map(([t, k]) => [t, l.own ? k.filter((q) => q !== 'how') : k]).map(([t, k]) => `<section class="dr-g"><h2>${t} <small>Tap a line to change it</small></h2><div class="dr-l">${k.map((q) => this.lineL(q)).join('')}</div><div class="dr-c">${k.map((q) => `<button type="button" class="dc" data-c="${q}" data-a="addL:${q}">${(ROWS[q] || FREE[q])[0]}</button>`).join('')}</div></section>`).join('')}<p class="fx-err" role="alert"></p></form><aside><p class="dl-h">How buyers see it</p><div class="dl-c"></div></aside></div>`,
-      `<button class="lm-btn lm-ghost" data-a="backL" aria-label="Back">${I.back}</button><button class="lm-btn lm-green" data-a="check">Review your deal ${I.go}</button>`); Object.keys(ROWS).forEach((k) => this.rowL(k)); Object.keys(FREE).forEach((k) => this.seeL(k)); this.$('.dl form').addEventListener('focusout', (e) => { const r = e.target.closest && e.target.closest('.dr.in'); if (r) setTimeout(() => this.seeL(r.dataset.k), 0); }); this.phL(); this.heardL();
+      `<button class="lm-btn lm-ghost" data-a="backL" aria-label="Back">${I.back}</button><button class="lm-btn lm-green" data-a="check">Review your deal ${I.go}</button>`); Object.keys(ROWS).forEach((k) => this.rowL(k)); Object.keys(FREE).forEach((k) => this.seeL(k)); this.behind(); this.$('.dl form').addEventListener('focusout', (e) => { const r = e.target.closest && e.target.closest('.dr.in'); if (r) setTimeout(() => this.seeL(r.dataset.k), 0); }); this.phL(); this.heardL();
   },
+  /* the lot stays in sight behind the form */
+  behind() { if (innerWidth < 1000 || !this.l.at) return; const at = this.l.at; setTimeout(() => this.gl(() => { if (this.kind !== 'deal' || this.i !== 1 || !this.el.classList.contains('on')) return; if (!(this.mk || []).length) this.spotL(); this.frame(LM.circle(at[0], at[1], this.l.src === 'county' ? 9 : .16), 16.4, 900); }), this.m ? 40 : 380); },
   /* a detail with something in it is a line; without it, a small + button. A tap on the line opens its options right under it */
   lineL(k) { const f = FREE[k], x = `${di(k)}<span>${(ROWS[k] || f)[0]}</span>`; return f ? `<label class="dr in" data-k="${k}" hidden>${x}<input id="${f[1]}" value="${esc(this.l[k])}" placeholder="${f[2]}" autocomplete="off" ${f[3]}></label>` : `<button type="button" class="dr" data-k="${k}" data-a="openL:${k}" aria-expanded="false" hidden>${x}<b></b></button>`; },
   seeL(k) {
@@ -865,7 +1000,16 @@ Object.assign(F, {
   cos() { return counties(this.d.st).map((c) => c.n).sort().map((n) => `<option value="${esc(n)}"${bare(n) === bare(this.d.co) ? ' selected' : ''}>${esc(n)}</option>`).join(''); },
   details() {
     const d = this.d, st = LM.geo.states.slice().sort((a, b) => a.n < b.n ? -1 : 1), IN = (id, l, v, ph, x = '') => `<label class="fx-in"><span>${l}</span><input id="${id}" value="${esc(v)}" placeholder="${ph}" autocomplete="off" ${x}></label>`; this.i = 0; this.el.dataset.lay = 'form'; this.steps(SS, 0); this.tools();
-    this.paint(`<div class="fx-cols dl"><form><h1>Send a deal to a cash buyer</h1><p class="sub">${this.to ? `Going to ${esc(name(this.to.b))}. Add the lot, then check who else wants it.` : 'Add the lot. Then you’ll see the buyers who want it and choose who gets it.'}</p><div class="fx-row"><label class="fx-in"><span>State</span><select id="sst"><option value="">Select state</option>${st.map((s) => `<option value="${s.a}"${s.a === d.st ? ' selected' : ''}>${s.n}</option>`).join('')}</select></label><label class="fx-in"><span>County</span><select id="sco"${d.st ? '' : ' disabled'}><option value="">Select county</option>${this.cos()}</select></label></div><div class="fx-row">${IN('sap', 'APN (parcel number)', d.apn, '07-123-456', 'maxlength="80" spellcheck="false"')}${IN('sac', 'Acreage', d.ac, '3', 'inputmode="decimal"')}</div><div class="fx-row pz"><label class="fx-in big"><span>Asking price</span><div>$<input id="spr" value="${esc(d.price)}" placeholder="60,000" inputmode="numeric" autocomplete="off"></div></label>${IN('szo', 'Zoning <em>Optional</em>', d.zon, 'R-20', 'maxlength="60"')}</div><div class="fx-in"><span>Photos <em>Optional, up to 10</em></span><div class="dl-ph"></div><input id="lph" type="file" accept="image/*" multiple hidden></div><p class="fx-err" role="alert"></p></form><aside><p class="dl-h">What the buyer gets</p><div class="dl-c">${this.cardS()}</div></aside></div>`, `<span class="fx-hint">No sign-up needed to continue.</span><button class="lm-btn lm-red" data-a="toSpot">Continue ${I.go}</button>`); this.phL();
+    this.paint(`<div class="fx-cols dl"><form><h1>Send a deal to a cash buyer</h1><p class="sub">${this.to ? `Going to ${esc(name(this.to.b))}. Add the lot, then check who else wants it.` : 'Add the lot. Then you’ll see the buyers who want it and choose who gets it.'}</p><div class="fx-row"><label class="fx-in"><span>State</span><select id="sst"><option value="">Select state</option>${st.map((s) => `<option value="${s.a}"${s.a === d.st ? ' selected' : ''}>${s.n}</option>`).join('')}</select></label><label class="fx-in"><span>County</span><select id="sco"${d.st ? '' : ' disabled'}><option value="">Select county</option>${this.cos()}</select></label></div><div class="fx-row">${IN('sap', 'APN (parcel number)', d.apn, '07-123-456', 'maxlength="80" spellcheck="false"')}${IN('sac', 'Acreage', d.ac, '3', 'inputmode="decimal"')}</div><div class="fx-row pz"><label class="fx-in big"><span>Asking price</span><div>$<input id="spr" value="${esc(d.price)}" placeholder="60,000" inputmode="numeric" autocomplete="off"></div></label>${IN('szo', 'Zoning <em>Optional</em>', d.zon, 'R-20', 'maxlength="60"')}</div><div class="fx-in"><span>Photos <em>Optional, up to 10</em></span><div class="dl-ph"></div><input id="lph" type="file" accept="image/*" multiple hidden></div><p class="fx-err" role="alert"></p></form><aside><p class="dl-h">What the buyer gets</p><div class="dl-c">${this.cardS()}</div></aside></div>`, `<span class="fx-hint">No sign-up needed to continue.</span><button class="lm-btn lm-red" data-a="toSpot">Continue ${I.go}</button>`); this.phL(); this.stage(0);
+  },
+  /* what is behind the form: the buy box it goes to, or the county of the lot */
+  stage(ms) {
+    if (innerWidth < 1000) return; clearTimeout(this.sg); this.sg = setTimeout(() => this.gl(() => {
+      if (this.kind !== 'send' || this.i !== 0 || !this.el.classList.contains('on')) return; const d = this.d, m = this.m, b = this.to && this.to.b, here = b && (!d.co || d.st === b.s && bare(d.co) === bare(b.c)), c = d.co && (LM.geo.counties[d.st] || []).find((q) => bare(q[0]) === bare(d.co)); this.clear(); m.getSource('areas').setData(this.fc([])); if (this.sky) this.sat();
+      if (here) { const col = b.p ? '#FF3B6B' : '#22D3FF', r = b.r || 1; LM.focus(m, { lng: b.lng, lat: b.lat, r, col }); { const e = document.createElement('div'), t = document.createElement('span'); e.className = 'mk b f ' + (b.p ? 'pro' : 'free'); t.className = 'bt'; t.append(LM.map.face(b, b.p ? 'b' : 'f', true)); e.append(t); this.mk.push(new maplibregl.Marker({ element: e }).setLngLat([b.lng, b.lat]).addTo(m)); } LM.show(m, ['sel-g', 'sel-f', 'sel-l', 'rad', 'mask'], true); return this.frame(LM.circle(b.lng, b.lat, r * 1.12), 15, ms); }
+      if (c) { const R = LM.rings(c[3], LM.geo.q).sort((p, q) => q.length - p.length)[0], q = LM.inv(c[1], c[2]); LM.focus(m, { lng: q[0], lat: q[1], col: '#1CF59A', ring: R }); LM.show(m, ['sel-g', 'sel-f', 'sel-l', 'rad', 'mask'], true); return this.frame(R, 11, ms); }
+      LM.focus(m, null); this.frame([[-120, 28], [-72, 47]], 5, ms);
+    }), this.m ? 30 : 380);
   },
   toSpot() { const m = this.miss(); if (m.length) { this.tell('Please add ' + ends(m.map((q) => q[1])) + '.'); const f = this.$('#' + m[0][0]); if (f) f.focus(); return; } this.locate(); },
 
@@ -927,7 +1071,7 @@ Object.assign(F, {
   picked() { return this.L.all.filter((x) => this.sel.has(x.k)); },
   terms() {
     this.i = 3; const d = this.d, to = this.picked(); this.el.dataset.lay = 'form'; this.steps(SS, 3); this.tools();
-    this.paint(`<div class="fx-cols dl"><form><h1>Set the terms</h1><p class="sub">Tell buyers how you want to close this deal.</p><div class="fx-to">${to.map((x) => `<span>${av(x.b, 'sm')}${esc(name(x.b))}</span>`).join('')}<button type="button" class="lm-link" data-a="people">Change</button></div><div class="fx-in"><span>Closing timeline</span>${this.opts('close', ['Within 7 days', 'Within 14 days', 'Within 30 days', 'Flexible'])}</div><div class="fx-in"><span>How are you selling it?</span>${this.opts('sale', ['Assignment of contract', 'Double close', 'I own it (direct sale)'])}</div><div class="fx-row"><label class="fx-in"><span>Assignment fee <em>Optional</em></span><input id="sfe" value="${esc(d.fee)}" placeholder="$10,000" inputmode="numeric" autocomplete="off"></label><label class="fx-in"><span>Offer expires <em>Optional</em></span><select id="sex">${['', 'In 3 days', 'In 7 days', 'In 14 days', 'In 30 days'].map((v) => `<option value="${v}"${v === d.exp ? ' selected' : ''}>${v || 'No expiration'}</option>`).join('')}</select></label></div><div class="fx-in"><span>How should buyers reach you?</span>${this.opts('con', ['LandMatch chat', 'Phone call', 'Text message'])}</div><label class="fx-in"><span>Notes for the buyer <em>Optional</em></span><textarea id="sno" rows="3" maxlength="800" placeholder="Access, utilities, anything buyers should know">${esc(d.notes)}</textarea></label><p class="fx-err" role="alert"></p>${A.me ? '' : '<p class="fx-test">You create your free account or log in when you send. Your deal is kept.</p>'}</form><aside><p class="dl-h">What the buyer gets</p><div class="dl-c">${this.cardS()}</div></aside></div>`, `<button class="lm-btn lm-ghost" data-a="people" aria-label="Back">${I.back}</button><button class="lm-btn lm-red" data-a="done">Send deal to ${pl(to.length, 'buyer')}</button>`);
+    this.paint(`<div class="fx-cols dl"><form><h1>Set the terms</h1><p class="sub">Tell buyers how you want to close this deal.</p><div class="fx-to">${to.map((x) => `<span>${av(x.b, 'sm')}${esc(name(x.b))}</span>`).join('')}<button type="button" class="lm-link" data-a="people">Change</button></div><div class="fx-in"><span>Closing timeline</span>${this.opts('close', ['Within 7 days', 'Within 14 days', 'Within 30 days', 'Flexible'])}</div><div class="fx-in"><span>How are you selling it?</span>${this.opts('sale', ['Assignment of contract', 'Double close', 'I own it (direct sale)'])}</div><div class="fx-row"><label class="fx-in"><span>Assignment fee <em>Optional</em></span><input id="sfe" value="${esc(d.fee)}" placeholder="$10,000" inputmode="numeric" autocomplete="off"></label><label class="fx-in"><span>Offer expires <em>Optional</em></span><select id="sex">${['', 'In 3 days', 'In 7 days', 'In 14 days', 'In 30 days'].map((v) => `<option value="${v}"${v === d.exp ? ' selected' : ''}>${v || 'No expiration'}</option>`).join('')}</select></label></div><div class="fx-in"><span>How should buyers reach you?</span>${this.opts('con', ['LandMatch chat', 'Phone call', 'Text message'])}</div><label class="fx-in"><span>Notes for the buyer <em>Optional</em></span><textarea id="sno" rows="3" maxlength="800" placeholder="Access, utilities, anything buyers should know">${esc(d.notes)}</textarea></label><p class="fx-err" role="alert"></p>${A.me ? '' : '<p class="fx-test">You create your free account or log in when you send. Your deal is kept.</p>'}</form><aside><p class="dl-h">What the buyer gets</p><div class="dl-c">${this.cardS()}</div></aside></div>`, `<button class="lm-btn lm-ghost" data-a="people" aria-label="Back">${I.back}</button><button class="lm-btn lm-red" data-a="done">Send deal to ${pl(to.length, 'buyer')}</button>`); if (innerWidth >= 1000 && this.lot) setTimeout(() => this.gl(() => { if (this.kind === 'send' && this.i === 3) { if (!(this.mk || []).length) this.pins(); this.frame([this.lot, ...to.map((x) => [x.b.lng, x.b.lat])], 9.5, 800); } }), 60);
   },
   /* photos go up once, however many buyers get the deal */
   async upS(say) { const l = this.pics.filter((q) => q.file && !/^https:/.test(q.url || '')); let n = 0; for (const q of l) { say(l.length > 1 ? 'Uploading photo ' + ++n + ' of ' + l.length + '…' : 'Uploading the photo…'); q.url = await A.upload(q.file, 'sent/', 2000); q.file = null; } },
@@ -952,7 +1096,7 @@ Object.assign(F, {
 
   sendT(t, ch) {
     const d = this.d, id = t.id, v = t.value; if (id === 'lph') { if (ch) this.addPics(t); return; }
-    if (id === 'sst') { if (v === d.st) return; d.st = v; d.co = ''; d.auto = 0; d.at = null; d.src = ''; const c = this.$('#sco'); c.disabled = !v; c.innerHTML = '<option value="">Select county</option>' + this.cos(); this.keepD(); this.tell(''); return; } if (id === 'sco') { if (v === d.co) return; d.co = v; d.auto = 0; d.at = null; d.src = ''; this.keepD(); this.tell(''); return; }
+    if (id === 'sst') { if (v === d.st) return; d.st = v; d.co = ''; d.auto = 0; d.at = null; d.src = ''; const c = this.$('#sco'); c.disabled = !v; c.innerHTML = '<option value="">Select county</option>' + this.cos(); this.keepD(); this.tell(''); return; } if (id === 'sco') { if (v === d.co) return; d.co = v; d.auto = 0; d.at = null; d.src = ''; this.keepD(); this.tell(''); this.stage(1100); return; }
     const k = { sap: 'apn', sac: 'ac', szo: 'zon', spr: 'price', sfe: 'fee', sex: 'exp', sno: 'notes' }[id]; if (!k) return; if (id === 'spr' || id === 'sfe') { const n = v.replace(/[^\d]/g, '').slice(0, 10); t.value = n ? (id === 'sfe' ? '$' : '') + (+n).toLocaleString('en-US') : ''; } if (id === 'sac') t.value = v.replace(/[^\d.]/g, '').slice(0, 9); if (d[k] === t.value) return; d[k] = t.value; if (k === 'apn' && d.src === 'apn') { d.at = null; d.src = ''; d.rec = 0; } this.keepD(); this.tell('');
   }
 });
@@ -1518,10 +1662,10 @@ class Component extends DCLogic {
     if (!window.maplibregl) return flat();
     const h = this.far0(); let m; this.filmOn = !this.calm() && this.state.view === 'home' && !/[?&](film=0|do=|p=|d=)/.test(location.search) && location.hash.length < 2;
     try { m = this.map = new maplibregl.Map({ container: this.gl, style: LM.mapStyle(this.sm), center: h.center, zoom: h.zoom, minZoom: .6, maxZoom: 18.4, maxPitch: 60, attributionControl: false, fadeDuration: 180, dragRotate: false, pitchWithRotate: false, transformCameraUpdate: (t) => this.lean(t), pixelRatio: this.pr(), canvasContextAttributes: { antialias: !this.sm, preserveDrawingBuffer: /[?&]shot/.test(location.search) } }); } catch (e) { return flat(); }
-    { const c = m.getCanvasContainer(), v = document.createElement('div'); v.className = 'lm-veil'; c.append(v); } window.LM.quick(m); m.setPadding(h.padding); m.touchZoomRotate.disableRotation(); m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right'); LM.credits(m); this.modes(); m.once('style.load', () => { m.addLayer(LM.rim(m), 'st-l'); }); if (this.filmOn) this.root.classList.add('hold'); else if (ball) ball.end();
+    { const c = m.getCanvasContainer(), v = document.createElement('div'); v.className = 'lm-veil'; c.append(v); } window.LM.quick(m); this.dots = LM.dots(m, this); { const t = this.tips = document.createElement('div'); t.className = 'lm-tips'; m.getCanvasContainer().append(t); } m.setPadding(h.padding); m.touchZoomRotate.disableRotation(); { const at = new maplibregl.AttributionControl({ compact: true }); at._updateCompact = () => { const c = at._container, l = c && c.classList; if (l && !l.contains('maplibregl-compact') && !l.contains('maplibregl-attrib-empty')) { c.setAttribute('open', ''); l.add('maplibregl-compact', 'maplibregl-compact-show'); } }; m.addControl(at, 'bottom-right'); } LM.credits(m); this.modes(); m.once('style.load', () => { m.addLayer(LM.rim(m), 'st-l'); }); if (this.filmOn) this.root.classList.add('hold'); else if (ball) ball.end();
     m.on('error', (e) => { this.errs = (this.errs || 0) + 1; if (/[?&]debug/.test(location.search)) console.warn(String(e.error && e.error.message || e.error).slice(0, 160)); });
     m.on('style.load', () => { this.ready = true; LM.geo && this.load(LM.geo); }); m.on('render', () => this.paint()); m.on('zoom', () => this.zoomed()); m.on('moveend', () => { if (this.film || this.turning) return; this.faces(true); this.need(); clearTimeout(this.lt); this.lt = setTimeout(() => this.level(), 120); setTimeout(() => this.alive && this.paint(), 60); }); m.on('move', () => { const t = performance.now(); if (!this.film && t - (this.ft || 0) > 130) { this.ft = t; this.faces(); } }); m.on('resize', () => { const w = this.w, h = this.h; this.size(); if (this.film) return w !== this.w || h !== this.h ? this.endFilm(true) : null; if (performance.now() - (this.viewAt || 0) < 700) this.aim(); else this.go(0); });
-    m.on('mousemove', (e) => this.mover(e)); m.on('mouseout', () => this.hover(null)); m.on('click', (e) => this.tap(e)); m.on('movestart', () => this.turning || this.hover(null)); this.hands();
+    m.on('mousemove', (e) => this.mover(e)); m.on('mouseout', () => this.hover(null)); m.on('click', (e) => this.tap(e)); m.on('movestart', () => { this.hush(); if (!this.turning) this.hover(null); }); this.hands();
     this.on(this.root, 'pointerdown', () => this.film && this.endFilm(true)); document.addEventListener('click', (e) => { if (this.alive && this.state.add && !(e.target.closest && e.target.closest('.lm-add'))) this.setState({ add: false }); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.alive && this.state.add) this.setState({ add: false }); }); this.zoomed();
     const av = (e) => e.target.tagName === 'IMG' && e.target.closest('.lm-av'); this.root.addEventListener('error', (e) => { if (av(e)) e.target.style.visibility = 'hidden'; }, true); this.root.addEventListener('load', (e) => { if (av(e)) this.fitImg(e.target); }, true);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!this.alive) return; this.size(); if (!this.film && this.state.view === 'home') this.go(0); });
@@ -1533,7 +1677,7 @@ class Component extends DCLogic {
     if (prev.view !== this.props.view && this.props.view && this.props.view !== s.view) this.setView(this.props.view, true);
     if (prev.audience !== this.props.audience) { if (this.narrow() && this.map && this.ready && !this.film && s.view === 'home') requestAnimationFrame(() => { this.size(); this.go(500); this.paint(); }); }
     if (this.props.go && prev.go !== this.props.go) this.obey(this.props.go);
-    if (this.wasView !== s.view) { this.wasView = s.view; this.modes(); }
+    if (this.wasView !== s.view) { this.wasView = s.view; this.modes(); } { const q = s.view === 'home' && !!this.root.querySelector('.lm-sug.up'); if (this.wasQ !== q) { this.wasQ = q; document.documentElement.classList.toggle('lm-qo', q); } }
     const k = [s.view, s.st, s.cty && s.cty.s + s.cty.n, s.sel && s.sel.k + s.sel.i, s.L.b, s.L.w, s.L.d, s.pc && s.pc.lng + '' + s.pc.lat, s.sat, s.bt, s.dem].join('|'); if (k !== this.sk) { this.sk = k; this.sync(); }
   }
   on(el, ev, fn) { el.addEventListener(ev, (e) => fn.call(this, e)); }
@@ -1550,7 +1694,7 @@ class Component extends DCLogic {
       m.getSource('states').setData(fc(st)); if (g.nation) m.getSource('edge').setData(ft({}, 'MultiLineString', LM.rings(g.nation, g.q))); m.getSource('names').setData(fc(nm)); if (LM.land) m.getSource('land').setData(LM.land);
     }
     for (const k of ['boxes', 'areas', 'deals']) g[k].forEach((d) => { if (d.lng == null) { const q = LM.inv(d.x, d.y); d.lng = q[0]; d.lat = q[1]; } });
-    this.pins.forEach((p) => p.mk && p.mk.remove()); this.pins = []; const at = {}, mk = (k, a) => a.forEach((d, i) => { const id = d.lng.toFixed(2) + ',' + d.lat.toFixed(2), n = at[id] = (at[id] || 0) + 1; this.pins.push(this.pin({ k, i, x: d.x, y: d.y, s: d.s, c: d.c, d, stack: n - 1 })); }); mk('w', g.areas); mk('d', g.deals); mk('b', g.boxes); this.lots();
+    this.hush(); const old = new Map(this.pins.map((p) => [this.pk2(p), p])); this.pins = []; const at = {}, mk = (k, a) => a.forEach((d, i) => { const id = d.lng.toFixed(2) + ',' + d.lat.toFixed(2), n = at[id] = (at[id] || 0) + 1; this.pins.push(this.pin({ k, i, x: d.x, y: d.y, s: d.s, c: d.c, d, stack: n - 1 })); }); mk('w', g.areas); mk('d', g.deals); mk('b', g.boxes); this.pins.forEach((p) => { const o = old.get(this.pk2(p)); if (!o) return; p.g = o.g; p.ox = o.ox; p.oy = o.oy; if (o.d.img === p.d.img && o.d.who === p.d.who && !o.d.p === !p.d.p) { p.ph = o.ph; p.pq = o.ph ? 1 : 0; p.fs = o.fs; } }); this.dots.set(this.pins); this.lots();
     if (was) { const o = was.d, n = this.pins.find((p) => p.k === wk && (o.id ? p.d.id === o.id : p.d.owner === o.owner) && p.d.c === o.c && p.d.s === o.s); this.setState({ sel: n ? { k: wk, i: n.i } : null }); }
     this.setState({ ready: true, n: this.state.n + 1 }); this.sk = null; this.sync(); if (this.filmOn && first) this.startFilm(); else if (!this.film) this.light(first);
     if (this.narrow()) { this.size(); if (!this.film && this.state.view === 'home') requestAnimationFrame(() => { this.size(); this.go(0); }); }
@@ -1568,26 +1712,15 @@ class Component extends DCLogic {
     if (d.who) a.textContent = window.LM.initials(d.who); if (d.img) { const i = new Image(); i.alt = ''; i.decoding = 'async'; i.onerror = () => { i.remove(); p.classList.remove('ph'); }; i.onload = () => { this.fitImg(i); p.classList.add('ph'); }; if (now) i.src = d.img; else p.im = () => { p.im = null; i.src = d.img; }; a.append(i); } return p;
   }
   pin(p) { p.ll = new maplibregl.LngLat(p.d.lng, p.d.lat); p.n = p.stack; return p; }
+  pk2(p) { return p.k + '|' + (p.d.id || p.d.owner || p.d.who || '') + '|' + (+p.d.lng).toFixed(3) + '|' + (+p.d.lat).toFixed(3); }
   tagOf(p) { const d = p.d; return p.k === 'w' ? '' : d.$ ? this.usdk(d.$) + (p.k === 'b' && d.u === 'a' ? '/ac' : '') : p.k === 'd' ? 'Ask' : ''; }
-  dom(p) {
-    const e = document.createElement('div'), d = p.d, b = document.createElement('button'); e.className = 'mk ' + (p.k === 'b' ? (d.p ? 'b pro' : 'b free') : p.k); b.type = 'button'; b.tabIndex = -1; e.append(b); p.bt = b; p.ak = ''; p.fc = this.face(d, p.k === 'b' ? (d.p ? 'b' : 'f') : p.k); p.ob = document.createElement('i'); p.ob.className = 'orb'; b.append(p.ob, p.fc);
-    const t = this.tagOf(p); if (t) { const z = document.createElement('b'); z.className = 'pz'; z.textContent = t; b.append(z); } if (d.isNew) { const w = document.createElement('span'); w.className = 'nw'; w.textContent = 'NEW'; b.append(w); }
-    b.setAttribute('aria-label', (p.k === 'b' ? 'Buy box' : p.k === 'd' ? 'Deal' : 'Wholesaler') + ' in ' + p.c + ', ' + p.s); 
-    b.addEventListener('click', (ev) => { ev.stopPropagation(); this.click(this.onPin(p)); }); b.addEventListener('mouseenter', () => { p.over = true; this.hover(this.onPin(p), this.xy(d.lng, d.lat)); }); b.addEventListener('mouseleave', () => { p.over = false; this.hover(null); });
-    p.el = e; e.style.zIndex = Math.round((72 - d.lat) * 20); p.mk = new maplibregl.Marker({ element: e, anchor: 'center', opacityWhenCovered: '0' }).setLngLat(p.ll); this.shift(p, p.ox || 0, p.oy || 0);
-  }
   /* a dot opens its person or its deal. When one finger covers several, their state opens, to see all of them */
   onPin(p, q) { return q && p.lv === 1 && this.state.st !== p.s && this.byS[p.s] && this.pins.filter((o) => { if (o.lv !== 1 || !o.on || o.s !== p.s) return false; const c = this.spot(o); return Math.hypot(c.x - q.x, c.y - q.y) < 16; }).length > 3 ? { k: 's', s: this.byS[p.s], pin: p } : { k: p.k, p }; }
-  /* the ball under the pointer, or the closest one */
-  pinAt(q, r) { let best = null, near = 1e9; for (const p of this.pins) { if (p.lv !== 1 || !p.on) continue; const c = this.spot(p), d = Math.hypot(q.x - c.x, q.y - c.y), v = d - (this.os || 13) / 2; if (v < r && d < near) { near = d; best = p; } } return best && !this.map.transform.isLocationOccluded(best.ll) ? best : null; }
+  /* the ball or the face under the pointer, or the closest one */
+  pinAt(q, r) { let best = null, near = 1e9; for (const p of this.pins) { if (!p.lv || p.hid) continue; const c = this.spot(p), d = Math.hypot(q.x - c.x, q.y - c.y), R = p.lv === 2 ? 24 * (this.fs || 1) * (p.sel ? 1.22 : 1) : (this.os || 13) / 2, v = d - R; if (v < (p.lv === 2 ? Math.min(r, 3) : r) && v < near) { near = v; best = p; } } return best && !this.map.transform.isLocationOccluded(best.ll) ? best : null; }
   /* 0: only its light on the ground. 1: the ball. 2: round and large, with its face */
-  wear(p, lv, wait) {
-    if (lv === (p.lv || 0)) return; p.lv = lv; clearTimeout(p.tm); cancelAnimationFrame(p.rf);
-    if (!lv) { p.over = false; p.el.style.setProperty('--dl', '0ms'); p.el.classList.remove('m', 'f'); p.tm = setTimeout(() => { if (!p.lv && p.on) { p.mk.remove(); p.on = false; } }, 340); return; }
-    if (!p.mk) this.dom(p); this.dress(p); if (lv === 2 && p.fc.im) p.fc.im(); const e = p.el, go = () => { if (p.lv !== lv) return; e.classList.toggle('m', lv === 1); e.classList.toggle('f', lv === 2); }; e.style.setProperty('--dl', (wait || 0) + 'ms'); if (wait) setTimeout(() => e.style.setProperty('--dl', '0ms'), 220); if (p.on) return go(); p.mk.addTo(this.map); p.on = true; p.rf = requestAnimationFrame(() => { p.rf = requestAnimationFrame(go); });
-  }
-  dress(p) { if (!p.el) return; const c = p.el.classList; c.toggle('sel', !!p.sel); c.toggle('hot', !!p.hot); c.toggle('dm', !!p.dim && !p.sel && !p.hot); }
-  heat(p, on, more) { if (!p) return; p.hot = on; if (on && (p.lv || 0) < 2) { p.was = p.lv || 0; this.wear(p, 2); } else if (!on && p.was != null) { this.wear(p, p.was); p.was = null; } this.dress(p); if (!more) this.warm(on ? p.lot : null); }
+  wear(p, lv, wait) { if (lv === (p.lv || 0)) return; p.lv = lv; p.on = !!lv; p.at = wait ? performance.now() + wait : 0; if (lv === 2) this.dots.photo(p); this.dots.kick(); }
+  heat(p, on, more) { if (!p) return; p.hot = on; if (on && (p.lv || 0) < 2) { p.was = p.lv || 0; this.wear(p, 2); } else if (!on && p.was != null) { this.wear(p, p.was); p.was = null; } this.dots.kick(); if (!more) this.warm(on ? p.lot : null); }
   /* ---------- the land itself: from afar, every county with a buyer, a wholesaler or a deal is lit ---------- */
   tilt() { return 0; }
   lean(t) { if (this.film || this.fly) return {}; const d = this.tilt(t.zoom) - t.pitch; return { pitch: t.pitch + this.clamp(d, -1.6, 1.6) }; }
@@ -1606,8 +1739,8 @@ class Component extends DCLogic {
   }
   /* the word of the cover: its dots grow a little */
   mate() { const M = window.LM.main, k = M ? M.pk || M.sd() : 'b'; return this.wzOn ? 'w' : k === 's' ? 'd' : k; }
-  turf(on) { if (this.wzOn === on) return; this.wzOn = on; this.root.classList.toggle('wz', on); this.tune(); }
-  tune() { if (!this.map || !this.ready || !this.lit1 || this.film) return; const k = this.state.view === 'home' ? this.mate() : ''; if (this.root.dataset.k !== k) this.root.dataset.k = k; this.faces(!this.map.isMoving()); }
+  turf(on) { if (this.wzOn === on) return; this.wzOn = on; this.tune(); }
+  tune() { if (!this.map || !this.ready || !this.lit1 || this.film) return; const k = this.state.view === 'home' ? this.mate() : ''; this.kk = k === 'b' ? '' : k; this.dots.kick(); this.faces(!this.map.isMoving()); }
   /* each layer only holds the counties that have something to show in it */
   sift() { const m = this.map, K = this.lk || (this.lk = {}), L = [...this.lot.values()]; [['lit', 3], ['lit-l', 3]].forEach(([id, i]) => { const l = L.filter((o) => o.t[i] > 0 || o.v[i] > .01).map((o) => o.id).sort(), k = l.join(); if (K[id] === k) return; K[id] = k; m.setFilter(id, ['in', ['get', 'id'], ['literal', l]]); }); }
   stir() {
@@ -1620,7 +1753,7 @@ class Component extends DCLogic {
   /* touching a lit county opens it: straight to the person or the deal if there is only one */
   openLot(o) { if (o.many && this.byS[o.s]) return this.openState(o.s); const l = o.pins.filter((p) => !p.off); if (l.length === 1) return this.select(l[0].k, l[0].i); this.unmark(); this.setState({ st: this.byS[o.s] ? o.s : null, cty: { s: o.s, n: o.c, x: o.x, y: o.y }, sel: null, tab: 'a' }); this.aim(); }
   /* the lights come on, and the pins land from west to east */
-  light(wave) { this.root.classList.add('live'); if (this.lit1) return; this.beat(); this.lit1 = true; this.lamp = false; this.floor(); this.raise(); this.look(); this.pk0 = ''; this.wv = wave && !this.calm(); this.tune(); }
+  light(wave) { this.root.classList.add('live'); if (this.lit1) return; setTimeout(() => this.alive && window.LM.warm(this.map), 60); this.beat(); this.lit1 = true; this.lamp = false; this.floor(); this.raise(); this.look(); this.pk0 = ''; this.wv = wave && !this.calm(); this.tune(); }
   /* the ball never gets smaller than its space */
   floor() { setTimeout(() => { if (this.alive && !this.film && !this.filmOn) this.map.setMinZoom(Math.max(.2, this.zOf(this.small(), 0) - .02)); }, 900); }
   /* what the country shows from afar */
@@ -1629,7 +1762,7 @@ class Component extends DCLogic {
   warmth() { const g = this.geo, s = this.state, k = g.boxes.length + '|' + s.bt; if (this.wk === k && this.wg === g.boxes) return; this.wk = k; this.wg = g.boxes; const LM = window.LM, h = LM.heat(s.bt ? { counties: g.counties, mi: g.mi, boxes: g.boxes.filter((b) => this.typeOf(b) === s.bt) } : g), R = this.wr = this.wr || new Map(), f = []; for (const a in g.counties) for (const c of g.counties[a]) { const l = h.get(a + c[0]); if (!l) continue; let r = R.get(a + c[0]); if (!r) R.set(a + c[0], r = LM.rings(c[3], g.q).map((q) => [q])); f.push({ type: 'Feature', properties: { l, s: a }, geometry: { type: 'MultiPolygon', coordinates: r } }); } this.map.getSource('heat').setData({ type: 'FeatureCollection', features: f }); }
   sync() {
     const g = this.geo, m = this.map, s = this.state; if (!g || !m || !this.ready) return; const post = s.view === 'post', same = (p) => s.sel && s.sel.k === p.k && s.sel.i === p.i, COL = { b: (d) => (d.p ? '#FF3B6B' : '#22D3FF'), w: () => '#B65CFF', d: () => '#1CF59A' }, fs = [];
-    for (const p of this.pins) { p.sel = !!same(p); p.bad = !!(s.bt && p.k === 'b' && this.typeOf(p.d) !== s.bt); p.off = !s.L[p.k] || p.bad; p.dim = !!(s.view === 'explore' && s.st && p.s !== s.st); this.dress(p);
+    for (const p of this.pins) { p.sel = !!same(p); p.bad = !!(s.bt && p.k === 'b' && this.typeOf(p.d) !== s.bt); p.off = !s.L[p.k] || p.bad; p.dim = !!(s.view === 'explore' && s.st && p.s !== s.st);
       if (!p.off && p.k !== 'd' && !p.sel) fs.push({ type: 'Feature', properties: { col: COL[p.k](p.d), o: 1, dash: p.k === 'w' || !p.d.p ? 1 : 0 }, geometry: { type: 'Polygon', coordinates: [window.LM.circle(p.d.lng, p.d.lat, p.d.r || 1)] } }); }
     m.getSource('areas').setData({ type: 'FeatureCollection', features: fs }); const sp = s.sel && this.pinOf(s.sel), one = post && s.pc ? { d: { ...s.pc, r: 2 }, k: 'b', me: 1 } : sp && sp.k !== 'd' ? sp : null; { const fk = one ? one.k + one.d.lng + one.d.lat : ''; if (fk !== this.fk) { this.fk = fk; window.LM.focus(m, one ? { lng: one.d.lng, lat: one.d.lat, r: one.d.r || 1, col: one.me ? '#FF3B6B' : COL[one.k](one.d), near: this.pins.filter((q) => q !== one && q.k !== 'd' && Math.hypot(q.d.lng - one.d.lng, q.d.lat - one.d.lat) < .2).map((q) => [q.d.lng, q.d.lat]) } : null); if (one) m.once('moveend', () => this.fk === fk && window.LM.flash(m)); const box = this.root.querySelector('.lm-one'); if (box) box.scrollTop = 0; } } window.LM.show(m, ['sel-g', 'sel-f', 'sel-l', 'rad', 'mask'], !!one);
     m.setFilter('open-l', ['==', ['get', 'a'], s.view === 'explore' && s.st || '']); m.setFilter('opc-l', ['==', ['get', 'id'], post && s.pc ? s.pc.s + s.pc.n : s.cty ? s.cty.s + s.cty.n : '']);
@@ -1640,25 +1773,26 @@ class Component extends DCLogic {
   }
   /* everybody is on the map at every distance: tiny from afar, larger as the land comes closer, and with the face as soon as there is room. The ones that would touch step aside a little */
   stand(z, wave) {
-    const s = this.state, home = s.view === 'home', n = this.narrow(), D = Math.PI / 180, W = 512 * Math.pow(2, z) / 360, hi = z > 7.1, open = !home && !!(s.st || s.cty || s.sel || s.near), big = !home && (hi || open || z > 5.9), ball = z < 4.9, C = home && !this.turned ? this.far0('home').center : this.map.getCenter().toArray(), R0 = 512 * Math.pow(2, z) / (2 * Math.PI * Math.cos(C[1] * D)), t = this.clamp((z - (n ? 2.8 : 3.6)) / (n ? 3 : 2.3), 0, 1), os = Math.round((n ? 6.5 + 6 * t : 8.5 + 5 * t) * 2) / 2, R = n ? 24 : 26.5, L = [], F = [], was = this.far;
-    this.far = !big; if (was !== this.far && this.lit1) { this.raise(); requestAnimationFrame(() => this.alive && this.tune()); } if (big) delete this.root.dataset.far; else this.root.dataset.far = ''; if (this.os !== os) { this.os = os; this.gl.style.setProperty('--os', os + 'px'); }
+    const s = this.state, home = s.view === 'home', n = this.narrow(), D = Math.PI / 180, W = 512 * Math.pow(2, z) / 360, hi = z > 7.1, open = !home && !!(s.st || s.cty || s.sel || s.near), big = !home && (hi || open || z > (n ? 3.7 : 4.45)), ball = z < 4.9, C = home && !this.turned ? this.far0('home').center : this.map.getCenter().toArray(), R0 = 512 * Math.pow(2, z) / (2 * Math.PI * Math.cos(C[1] * D)), t = this.clamp((z - (n ? 2.8 : 3.6)) / (n ? 3 : 2.3), 0, 1), os = Math.round((n ? 6.5 + 6 * t : 8.5 + 5 * t) * 2) / 2, fs = Math.round((n ? .92 : 1) * (open || hi ? 1 : .7 + .3 * this.smooth(z, n ? 3.7 : 4.45, n ? 5.6 : 6.5)) * 50) / 50, R = 26.5 * fs, L = [], F = [], was = this.far;
+    this.far = !big; if (was !== this.far && this.lit1) { this.raise(); requestAnimationFrame(() => this.alive && this.tune()); } if (big) delete this.root.dataset.far; else this.root.dataset.far = ''; this.os = os; this.fs = fs; this.hi = hi;
     this.pins.forEach((p, i) => { p.nx = 0; if (p.sel || p.hot || !p.off) { const q = ball ? this.onBall([p.ll.lng, p.ll.lat], C, R0) : [p.ll.lng * W, -Math.asinh(Math.tan(p.ll.lat * D)) / D * W]; L.push({ p, a: 0, b: 0, x: q[0], y: q[1], g: p.k === 'd' ? 9 + 3.7 * this.tagOf(p).length : 0, r: (p.sel ? -99 : p.hot ? -50 : 0) + (p.k === 'b' ? 0 : p.k === 'd' ? 3 : 4) - (p.d.p ? 3 : 0) - (p.d.img ? 1 : 0) - (p.d.$ ? .5 : 0) + i / 1e4 }); } });
     /* faces first, where one fits without covering another or its price */
     if (big) L.sort((a, b) => a.r - b.r).forEach((o) => { const p = o.p, hit = !hi && F.some((q) => { const u = Math.abs(q.x - o.x), v = o.y - q.y; return Math.hypot(u, v) < 2 * R + 2 || q.g && v > 0 && v < 54 + R && u < q.g + R || o.g && v < 0 && -v < 54 + R && u < o.g + R; }); if (p.sel || p.hot || !p.dim && !hit) { p.nx = 2; F.push(o); } });
     const M = L.filter((o) => !o.p.nx); M.forEach((o) => { o.p.nx = 1; }); if (!hi) this.spread(M, F, os, R); for (const p of this.pins) this.wear(p, p.nx && hi ? this.inView(p) : p.nx, wave && p.nx ? Math.max(0, p.ll.lng + 124) * 13 : 0);
-    if (hi) this.aside(true); else { L.forEach((o) => this.shift(o.p, o.a, o.b)); for (const p of this.pins) if (p.zi != null) { p.zi = null; p.nt = false; p.el.classList.remove('notag'); p.el.style.zIndex = Math.round((72 - p.d.lat) * 20); } }
+    if (hi) this.aside(true); else { L.forEach((o) => this.shift(o.p, o.a, o.b)); for (const p of this.pins) if (p.zi != null) { p.zi = null; p.nt = false; } } this.dots.kick();
   }
   /* small dots never on top of each other, nor under a face or a price */
   spread(M, F, os, R) {
-    const n = M.length, need = os + 1.6, K = []; F.forEach((o) => { K.push([o.x, o.y, R + os / 2 + 2]); if (o.g) K.push([o.x - o.g * .5, o.y + 39, 13 + os / 2], [o.x + o.g * .5, o.y + 39, 13 + os / 2]); }); if (n > 420) return;
-    for (let t = 0; t < 230; t++) {
-      let hit = false; for (let i = 0; i < n; i++) { const A = M[i]; if (t < 40) { A.a *= .985; A.b *= .985; }
-        for (let j = i + 1; j < n; j++) { const B = M[j]; let x = A.x + A.a - B.x - B.a, y = A.y + A.b - B.y - B.b; if (x >= need || -x >= need || y >= need || -y >= need) continue; let d = Math.hypot(x, y); if (d >= need) continue; if (d < need - .25) hit = true; if (d < .05) { x = Math.cos(j * 2.4); y = Math.sin(j * 2.4); d = 1; A.a += x * need * .4; A.b += y * need * .4; continue; } const f = (need - d) / d * .54; A.a += x * f; A.b += y * f; B.a -= x * f; B.b -= y * f; }
-        for (const k of K) { const x = A.x + A.a - k[0], y = A.y + A.b - k[1], d = Math.hypot(x, y); if (d < k[2]) { if (d < k[2] - .4) hit = true; const f = (k[2] - d) / (d || 1), g = t > 60 ? (i % 2 ? .5 : -.5) * f : 0; A.a += (d ? x : 1) * f - y * g; A.b += y * f + x * g; } } }
+    const n = M.length, need = os + 1.6, K = [], far = 26; F.forEach((o) => { K.push([o.x, o.y, R + os / 2 + 2]); if (o.g) K.push([o.x, o.y + 20, R + os / 2], [o.x - o.g * .5, o.y + 39, 13 + os / 2], [o.x + o.g * .5, o.y + 39, 13 + os / 2]); }); if (!n || n > 1500) return; M.sort((a, b) => a.x - b.x); let P = [], Q = [];
+    const look = () => { P = []; Q = []; const I = M.map((o, i) => i).sort((a, b) => M[a].x + M[a].a - M[b].x - M[b].a); for (let u = 0; u < n; u++) { const i = I[u], A = M[i], ax = A.x + A.a, ay = A.y + A.b; for (let v = u + 1; v < n; v++) { const j = I[v], B = M[j]; if (B.x + B.a - ax > need + far) break; if (Math.abs(B.y + B.b - ay) < need + far) P.push(i < j ? i : j, i < j ? j : i); } for (const k of K) if (Math.abs(k[0] - ax) < k[2] + far && Math.abs(k[1] - ay) < k[2] + far) Q.push(i, k); } };
+    for (let t = 0; t < 420; t++) {
+      if (t % 20 === 0) look(); let hit = false; if (t < 40) for (const A of M) { A.a *= .985; A.b *= .985; }
+      for (let q = 0; q < P.length; q += 2) { const j = P[q + 1], A = M[P[q]], B = M[j]; let x = A.x + A.a - B.x - B.a, y = A.y + A.b - B.y - B.b; if (x >= need || -x >= need || y >= need || -y >= need) continue; let d = Math.hypot(x, y); if (d >= need) continue; if (d < need - .25) hit = true; if (d < .05) { x = Math.cos(j * 2.4); y = Math.sin(j * 2.4); A.a += x * need * .4; A.b += y * need * .4; continue; } const f = (need - d) / d * .54; A.a += x * f; A.b += y * f; B.a -= x * f; B.b -= y * f; }
+      for (let q = 0; q < Q.length; q += 2) { const i = Q[q], A = M[i], k = Q[q + 1], x = A.x + A.a - k[0], y = A.y + A.b - k[1], d = Math.hypot(x, y), r = k[2] - (t > 160 ? 1.8 : 0); if (d < r) { if (d < r - .4) hit = true; const f = (r - d) / (d || 1), g = t > 60 ? (i % 2 ? .5 : -.5) * f : 0; A.a += (d ? x : 1) * f - y * g; A.b += y * f + x * g; } }
       if (!hit) break;
     }
   }
-  shift(p, a, b) { const x = Math.round(a * 2) / 2, y = Math.round(b * 2) / 2; p.ox = x; p.oy = y; if (!p.bt || p.ak === x + ',' + y) return; p.ak = x + ',' + y; p.bt.style.setProperty('--ox', x + 'px'); p.bt.style.setProperty('--oy', y + 'px'); }
+  shift(p, a, b) { p.ox = Math.round(a * 2) / 2; p.oy = Math.round(b * 2) / 2; const g = p.g; if (g && g.a < .02 && g.f < .02) { g.x = p.ox; g.y = p.oy; } }
   /* where a dot is on the screen, with its step aside */
   spot(p) { const c = this.map.project(p.ll); return { x: c.x + (p.ox || 0), y: c.y + (p.oy || 0) }; }
   /* now and then a ball beats, one here and another there, and its words come out beside it */
@@ -1672,34 +1806,40 @@ class Component extends DCLogic {
   }
   /* the words of a ball: they go to the side with more room and never on top of other words */
   tell(p, max) {
-    const e = p.el, end = (ms) => setTimeout(() => { p.bz = 0; p.box = null; e.classList.remove('beat', 'talk'); }, ms); p.bz = 1; if (max < 0) { e.classList.add('beat'); end(1700); return true; }
-    const d = p.d, m = p.k === 'w' ? '' : this.tagOf(p), t = p.c + ', ' + p.s, w = 26 + (m ? m.length * 7.4 + 6 : 0) + t.length * 6.3, c = this.spot(p), o = (this.os || 10) / 2 + 8, lim = this.narrow() ? 8 : this.state.view === 'home' ? this.homePads().left - 10 : this.pads().left - 34, box = (s) => (s > 0 ? [c.x + o, c.y - 15, c.x + o + w, c.y + 15] : [c.x - o - w, c.y - 15, c.x - o, c.y + 15]), near = this.pins.filter((q) => q !== p && q.lv === 1 && Math.abs(q.ll.lat - p.ll.lat) < 5).map((q) => this.spot(q)), cost = (b) => (b[0] < lim || b[2] > this.w - 8 ? 99 : 0) + this.pins.reduce((v, q) => v + (q !== p && q.box && q.box[0] < b[2] + 6 && q.box[2] > b[0] - 6 && q.box[1] < b[3] + 4 && q.box[3] > b[1] - 4 ? 50 : 0), 0) + near.reduce((v, g) => v + (g.x > b[0] - 6 && g.x < b[2] + 6 && g.y > b[1] - 4 && g.y < b[3] + 4 ? 1 : 0), 0), A = [1, -1].map((s) => [cost(box(s)), s]).sort((x, y) => x[0] - y[0])[0];
-    if (A[0] > max) { p.bz = 0; return false; } p.box = box(A[1]); if (!p.tp) { p.tp = document.createElement('span'); p.tp.className = 'tip'; if (m) { const b = document.createElement('b'); b.textContent = m; p.tp.append(b); } p.tp.append(t); p.bt.append(p.tp); } p.tp.classList.toggle('lf', A[1] < 0); void p.tp.offsetWidth; e.classList.add('beat', 'talk'); end(3300); return true;
+    const end = (ms) => setTimeout(() => { p.bz = 0; p.box = null; const t = p.tp; p.tp = null; if (t) { t.classList.add('off'); setTimeout(() => t.remove(), 300); } }, ms), go = () => { p.b0 = performance.now(); this.dots.kick(); }; p.bz = 1; if (max < 0) { go(); end(1700); return true; }
+    const d = p.d, m = p.k === 'w' ? '' : this.tagOf(p), t = p.c + ', ' + p.s, w = 26 + (m ? m.length * 7.4 + 6 : 0) + t.length * 6.3, c = this.spot(p), o = (this.os || 10) / 2 + 8, lim = this.narrow() ? 8 : this.state.view === 'home' ? this.homePads().left - 10 : this.pads().left - 34, box = (s) => (s > 0 ? [c.x + o, c.y - 15, c.x + o + w, c.y + 15] : [c.x - o - w, c.y - 15, c.x - o, c.y + 15]), near = this.pins.filter((q) => q !== p && q.lv === 1 && Math.abs(q.ll.lat - p.ll.lat) < 5).map((q) => this.spot(q)), round = this.pins.filter((q) => q.lv === 2 && !q.hid).map((q) => this.spot(q)), Rf = 25 * (this.fs || 1), cost = (b) => (b[0] < lim || b[2] > this.w - 8 ? 99 : 0) + this.pins.reduce((v, q) => v + (q !== p && q.box && q.box[0] < b[2] + 6 && q.box[2] > b[0] - 6 && q.box[1] < b[3] + 4 && q.box[3] > b[1] - 4 ? 50 : 0), 0) + near.reduce((v, g) => v + (g.x > b[0] - 6 && g.x < b[2] + 6 && g.y > b[1] - 4 && g.y < b[3] + 4 ? 1 : 0), 0) + round.reduce((v, g) => v + (g.x > b[0] - Rf && g.x < b[2] + Rf && g.y > b[1] - Rf && g.y < b[3] + Rf ? 9 : 0), 0), A = [1, -1].map((s) => [cost(box(s)), s]).sort((x, y) => x[0] - y[0])[0];
+    if (A[0] > max) { p.bz = 0; return false; } p.box = box(A[1]); const e = p.tp = document.createElement('div'), q = document.createElement('span'); e.className = 'mk tk ' + (p.k === 'b' ? (d.p ? 'b pro' : 'b free') : p.k); e.style.cssText = `transform:translate(${Math.round(c.x)}px,${Math.round(c.y)}px);--os:${this.os || 10}px`; q.className = 'tip' + (A[1] < 0 ? ' lf' : ''); if (m) { const b = document.createElement('b'); b.textContent = m; q.append(b); } q.append(t); e.append(q); this.tips.append(e); go(); end(3300); return true;
   }
+  /* when the map moves, the words go */
+  hush() { if (!this.tips || !this.tips.firstChild) return; this.tips.textContent = ''; for (const p of this.pins) if (p.tp || p.box) { p.tp = p.box = null; } }
   inView(p) { const q = this.map.project(p.ll); return q.x > -90 && q.y > -20 && q.x < this.w + 90 && q.y < this.h + 120 ? 2 : 0; }
   faces(rest) {
     const m = this.map; if (!m || this.film || this.turning || !this.pins || !this.geo || !this.lit1) return; const z = m.getZoom(), s = this.state, q = z > 7.1 ? 7.2 : rest ? Math.round(z * 40) / 40 : Math.round(z * 3) / 3, c = m.getCenter(), k = [q, q < 4.9 && (s.view !== 'home' || this.turned) ? Math.round(c.lng / 9) + ',' + Math.round(c.lat / 9) : '', s.view, s.st, s.cty && s.cty.n, s.sel && s.sel.k + s.sel.i, !!s.near, this.w].join('|'); if (k !== this.pk0 || q > 7.1) { this.pk0 = k; this.stand(q > 7.1 ? z : q, this.wv); this.wv = false; } this.paint();
   }
   /* faces that would cover each other step aside; the one that is open stays on its spot */
   aside(hi) {
-    const L = this.pins.filter((p) => p.lv === 2 && p.mk).map((p) => { const q = this.map.project(p.ll); return { p, x: q.x, y: q.y, a: 0, b: 0, r: p.sel ? 31 : this.narrow() ? 24 : 26.5 }; }), n = L.length;
+    const L = this.pins.filter((p) => p.lv === 2).map((p) => { const q = this.map.project(p.ll); return { p, x: q.x, y: q.y, a: 0, b: 0, r: p.sel ? 31 : this.narrow() ? 24 : 26.5 }; }), n = L.length;
     if (hi && n < 140) for (let t = 0; t < 26; t++) { let hit = false; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const A = L[i], B = L[j], need = A.r + B.r; let x = A.x + A.a - B.x - B.a, y = A.y + A.b - B.y - B.b; if (Math.abs(x) >= need || Math.abs(y) >= need) continue; let d = Math.hypot(x, y); if (d >= need) continue; hit = true; if (d < 1) { x = (i + j) % 2 ? 1 : -1; y = .12 * (A.p.n - B.p.n); d = Math.hypot(x, y); } const f = (need - Math.min(d, need)) / d * .52, u = A.p.sel ? 0 : B.p.sel ? 1 : .5; A.a += x * f * u; A.b += y * f * u; B.a -= x * f * (1 - u); B.b -= y * f * (1 - u); } if (!hit) break; }
     L.forEach((q) => this.shift(q.p, Math.round(q.a), Math.round(q.b)));
-    L.forEach((q) => { const x = q.x + q.a, y = q.y + q.b, z = Math.round(y) + 400, nt = !q.p.sel && L.some((o) => { const v = o.x + o.a - x, w = o.y + o.b - y - 38; return o !== q && Math.abs(v) < 46 && Math.abs(w) < 34; }); if (q.p.nt !== nt) { q.p.nt = nt; q.p.el.classList.toggle('notag', nt); } if (q.p.zi !== z) { q.p.zi = z; q.p.el.style.zIndex = z; } });
+    L.forEach((q) => { const x = q.x + q.a, y = q.y + q.b, z = Math.round(y) + 400, nt = !q.p.sel && L.some((o) => { const v = o.x + o.a - x, w = o.y + o.b - y - 38; return o !== q && Math.abs(v) < 46 && Math.abs(w) < 34; }); q.p.nt = nt; q.p.zi = z; }); this.dots.kick();
   }
   logo() { return '<svg viewBox="112 165 168 182" width="25" height="27" aria-hidden="true"><polygon points="140,188 195,174 210,196 240,207 270,252 232,320 185,338 125,300 121,265 140,240" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linejoin="round"></polygon><circle cx="193" cy="257" r="19" fill="#FFFFFF"></circle></svg>'; }
   zoomed() { const z = this.map.getZoom(), k = z > 7.1 ? 'hi' : 'lo'; if (this.root.dataset.z !== k) this.root.dataset.z = k; }
 
   /* ---------- camera ---------- */
   /* the dots behind the globe follow it a little when it turns */
-  drift() { const b = this.skyEl && this.skyEl.firstChild, m = this.map; if (this.sm || !b || !m) return; const c = m.getCenter(), x = this.clamp(-(c.lng + 82) * .4, -42, 42), y = this.clamp((c.lat - 16) * .5, -42, 42), k = Math.round(x * 2) + '|' + Math.round(y * 2); if (this.dk === k) return; this.dk = k; b.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; }
-  /* white stars pass behind the ball. Each one is a tiny piece of its own, so they weigh nothing while they move */
-  stars(e, n, low, sd) { if (!e || e.querySelector('s')) return; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647, f = document.createDocumentFragment(); for (let i = 0; i < n; i++) { const s = document.createElement('s'), near = i % 3 === 0, d = (near ? 2.3 + rnd() * 1.1 : 1.3 + rnd() * .8).toFixed(1), t = Math.round(near ? 40 + rnd() * 18 : 72 + rnd() * 36); if (near) s.className = 'n'; s.style.cssText = `top:${(1.5 + rnd() * low).toFixed(1)}%;width:${d}px;height:${d}px;opacity:${(near ? .78 + rnd() * .22 : .4 + rnd() * .4).toFixed(2)};animation-duration:${t}s;animation-delay:-${(rnd() * t).toFixed(1)}s`; f.append(s); } e.append(f); }
-  size() { const w = Math.max(2, this.root.clientWidth), h = Math.max(2, this.root.clientHeight); this.w = w; this.h = h; this.dpr = Math.min(2, window.devicePixelRatio || 1); if (this.narrow()) { const q = this.cb0 = this.words(), st = this.root.style; st.setProperty('--cb', q[0] + 'px'); st.setProperty('--cg', h - q[2] + 'px'); } }
+  drift() { const b = this.skyEl && this.skyEl.firstChild, m = this.map; if (this.sm || !b || !m || m.getZoom() > 4.8) return; const c = m.getCenter(), x = this.clamp(-(c.lng + 82) * .4, -42, 42), y = this.clamp((c.lat - 16) * .5, -42, 42), k = Math.round(x * 2) + '|' + Math.round(y * 2); if (this.dk === k) return; this.dk = k; b.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; }
+  /* white stars pass behind the ball. They go in a few sheets, each at its own speed, so they weigh nothing while they move */
+  stars(e, n, low, sd) {
+    if (!e || e.querySelector('s')) return; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647, T = this.sm ? [[48], [84]] : [[44, 56], [76, 92, 108]], G = T.map((l) => l.map(() => []));
+    for (let i = 0; i < n; i++) { const near = i % 3 === 0, r = (near ? 2.3 + rnd() * 1.1 : 1.3 + rnd() * .8) / 2, y = (1.5 + rnd() * low).toFixed(1) + 'vh', o = near ? .78 + rnd() * .22 : .4 + rnd() * .4, x = (rnd() * 100).toFixed(1), l = G[near ? 0 : 1], g = l[Math.floor(i / 3) % l.length]; for (const k of ['', ' + 100vw + 40px']) { const at = `calc(${x}vw${k}) ${y}`; g.push(`${at} 0 ${(r - .5).toFixed(2)}px rgba(255,255,255,${o.toFixed(2)})`); if (near) g.push(`${at} 7px ${(r + .5).toFixed(2)}px rgba(255,255,255,${(o * .42).toFixed(2)})`); } }
+    G.forEach((l, a) => l.forEach((g, b) => { if (!g.length) return; const c = document.createElement('s'); c.style.cssText = `box-shadow:${g.join(',')};animation-duration:${T[a][b]}s`; e.append(c); }));
+  }
+  size() { const w = Math.max(2, this.root.clientWidth), h = Math.max(2, this.root.clientHeight); this.w = w; this.h = h; this.dpr = Math.min(2, window.devicePixelRatio || 1); if (this.dots) this.dots.size(); if (this.narrow()) { const q = this.cb0 = this.words(), st = this.root.style; st.setProperty('--cb', q[0] + 'px'); st.setProperty('--cg', h - q[2] + 'px'); } }
   usa() { return [-124.7, 24.6, -67, 49.3]; }
   /* on a phone: where the text ends, where the line of buyers starts and where the buttons start */
   words() { const c = document.querySelector('.lm-herocopy'), h = this.h; if (!c || !c.offsetHeight) return this.cb0 || [210, h - 240, h - 200]; const y = c.offsetTop, at = (q) => { const e = c.querySelector(q); return e ? [y + e.offsetTop, y + e.offsetTop + e.offsetHeight] : null; }, a = at('.lm-alt:not(.sd)'), g = at('.lm-alt.sd'), f = at('.lm-proof'); return [f ? f[1] : a ? a[1] : 210, g ? g[0] - 4 : h - 240, g ? g[0] : h - 200]; }
-  homePads() { const n = this.narrow(), w = this.w, h = this.h; const q = n && (this.cb0 || (this.cb0 = this.words())); return n ? { left: 10, right: 10, top: Math.min(h - 300, q[0] + 12), bottom: Math.max(92, h - q[1] + 4) } : w <= 980 ? { left: 20, right: 20, top: 20, bottom: 104 } : { left: Math.round(Math.min(w * .5, Math.max(56, w / 2 - 664) + 500)), right: 30, top: h < 800 ? 92 : 104, bottom: h < 800 ? 104 : 124 }; }
+  homePads() { const n = this.narrow(), w = this.w, h = this.h; const q = n && (this.cb0 || (this.cb0 = this.words())); return n ? { left: 10, right: 10, top: Math.min(h - 300, q[0] + 12), bottom: Math.max(92, h - q[1] + 4) } : w <= 980 ? { left: 20, right: 20, top: 20, bottom: 104 } : { left: Math.round(Math.min(w * .5, (w > 1560 ? Math.max(44, w / 2 - 1156) + (h > 760 ? 580 : 500) : 556))), right: 30, top: h < 800 ? 92 : 104, bottom: h < 800 ? 104 : 124 }; }
   pads() { if (this.state.view === 'home') return this.homePads(); const t = this.full() ? 68 : 76; return this.narrow() ? { left: 18, right: 18, top: 76, bottom: Math.round(this.h * .5 + 18) } : { left: (this.w <= 1080 ? 350 : 400) + 48, right: 76, top: t + 28, bottom: 108 }; }
   camOf(b, p, max) { const Y = (l) => .5 - Math.log(Math.tan(Math.PI / 4 + l * Math.PI / 360)) / (2 * Math.PI), y0 = Y(b[3]), y1 = Y(b[1]), aw = Math.max(80, this.w - p.left - p.right), ah = Math.max(80, this.h - p.top - p.bottom), zoom = Math.min(Math.log2(aw / (512 * (b[2] - b[0]) / 360)), Math.log2(ah / (512 * (y1 - y0))), max || 15), y = (y0 + y1) / 2; return { center: [(b[0] + b[2]) / 2, (2 * Math.atan(Math.exp((.5 - y) * 2 * Math.PI)) - Math.PI / 2) * 180 / Math.PI], zoom }; }
   round(lng, lat, mi) { const a = mi / 69, k = Math.cos(lat * Math.PI / 180); return [lng - a / k, lat - a, lng + a / k, lat + a]; }
@@ -1723,7 +1863,7 @@ class Component extends DCLogic {
     if ((view || this.state.view) === 'home') {
       if (n) return this.ball({ x0: 10, x1: w - 4, y0: p.top + this.free(), y1: f, top: p.top - 2, east: 0, size: 1.03 });
       if (w <= 980) return this.ball({ x0: w * .075, x1: w * .925, y0: 168, y1: h - 112, top: 34, east: 0, size: 1.04 });
-      return this.ball({ x0: L + a * .058, x1: w - 26 - a * .058, y0: p.top + 86, y1: f, top: h < 800 ? 26 : 16, east: 0, size: .85 });
+      return this.ball({ x0: L + a * .058, x1: w - 26 - a * .058, y0: p.top + 86, y1: f, top: h < 800 ? 26 : 16, east: 0, size: w > 1560 ? .93 : .85 });
     }
     const q = this.pads(); return this.ball(n ? { x0: q.left - 8, x1: w - q.right + 14, y0: q.top + 60, y1: h - q.bottom - 2, top: q.top - 22, east: 0, size: .985 } : { x0: q.left + 24, x1: w - q.right + 4, y0: q.top + 96, y1: h - q.bottom - 2, top: q.top - 76, east: 0, size: .87 });
   }
@@ -1793,10 +1933,10 @@ class Component extends DCLogic {
 
   /* ---------- pointer ---------- */
   at(pt) { const m = this.map; if (!this.geo) return null; const s = this.state, need = s.view === 'post' || (s.st && s.view === 'explore'); if (need) { const f = m.queryRenderedFeatures([pt.x, pt.y], { layers: ['cty-hit'] })[0]; if (f && (s.view === 'post' || f.properties.s === s.st)) { const c = this.counties(f.properties.s).find((q) => q.n === f.properties.n); if (c) return { k: 'c', c, s: this.byS[f.properties.s] }; } } const f = m.queryRenderedFeatures([pt.x, pt.y], { layers: ['st-hit'] })[0]; return f ? { k: 's', s: this.byS[f.properties.a] } : null; }
-  mover(e) { if (this.film || this.map.isMoving() || this.pins.some((p) => p.over)) return; const z = this.map.getZoom(), at = [e.point.x, e.point.y], p = this.pinAt(e.point, 3); if (p) return this.hover(this.onPin(p), at); const o = this.hitLot(e.point, 8); if (o) return this.hover({ k: 'l', o }, at); this.hover(z > 9.5 && this.state.view !== 'post' ? null : this.at(e.point), at); }
+  mover(e) { if (this.film || this.map.isMoving()) return; const z = this.map.getZoom(), at = [e.point.x, e.point.y], p = this.pinAt(e.point, 3); if (p) return this.hover(this.onPin(p), at); const o = this.hitLot(e.point, 8); if (o) return this.hover({ k: 'l', o }, at); this.hover(z > 9.5 && this.state.view !== 'post' ? null : this.at(e.point), at); }
   tap(e) { if (this.film) { this.endFilm(true); return; } const c = matchMedia('(pointer: coarse)').matches, p = this.pinAt(e.point, c ? 13 : 5); if (p) return this.click(this.onPin(p, c && e.point)); const o = this.hitLot(e.point, c ? 20 : 10); if (o) return this.click({ k: 'l', o }); const h = this.at(e.point); if (this.state.view === 'explore' && this.map.getZoom() > 9.5) return; if (h) h.ll = e.lngLat; this.click(h); }
   hover(h, p) {
-    const m = this.map, key = h ? h.k + (h.o ? h.o.id : h.p ? h.p.i : h.c ? h.s.a + h.c.n : h.s.a) : '', tip = this.tipEl, hp = h && (h.pin || (h.p && h.p.lv === 1 ? h.p : null)) || null; if (this.hp !== hp) { if (this.hp && this.hp.el) this.hp.el.classList.remove('hv'); this.hp = hp; if (hp) hp.el.classList.add('hv'); this.root.classList.toggle('onpin', !!(h && (h.pin || h.k !== 's'))); } if (key !== this.hk) { this.hk = key; this.hot = h; this.warm(h ? h.k === 'l' ? h.o.id : h.k === 'c' ? h.s.a + h.c.n : h.p ? h.p.lot : null : null); if (m) { m.getCanvas().style.cursor = !h ? '' : this.state.view === 'post' ? 'crosshair' : 'pointer'; if (this.ready) for (const id of ['hot-f', 'hot-l']) m.setFilter(id, ['==', ['get', 'a'], h && h.k === 's' ? h.s.a : '']); } if (h) { const t = this.tipFor(h); this.setState({ tip: t }); if (tip) { tip.querySelector('b').textContent = t.t; tip.querySelector('span').textContent = t.s; } } }
+    const m = this.map, key = h ? h.k + (h.o ? h.o.id : h.p ? h.p.i : h.c ? h.s.a + h.c.n : h.s.a) : '', tip = this.tipEl, hp = h && (h.pin || h.p) || null; if (this.hp !== hp) { if (this.hp) this.hp.hv = false; this.hp = hp; if (hp) hp.hv = true; this.dots.kick(); this.root.classList.toggle('onpin', !!(h && (h.pin || h.k !== 's'))); } if (key !== this.hk) { this.hk = key; this.hot = h; this.warm(h ? h.k === 'l' ? h.o.id : h.k === 'c' ? h.s.a + h.c.n : h.p ? h.p.lot : null : null); if (m) { m.getCanvas().style.cursor = !h ? '' : this.state.view === 'post' ? 'crosshair' : 'pointer'; if (this.ready) for (const id of ['hot-f', 'hot-l']) m.setFilter(id, ['==', ['get', 'a'], h && h.k === 's' ? h.s.a : '']); } if (h) { const t = this.tipFor(h); this.setState({ tip: t }); if (tip) { tip.querySelector('b').textContent = t.t; tip.querySelector('span').textContent = t.s; } } }
     if (tip) { tip.style.opacity = h ? 1 : 0; if (h && p) { const w = tip.offsetWidth, x = this.clamp(p[0] + 16, 8, this.w - w - 8), y = p[1] + 60 > this.h ? p[1] - 62 : p[1] + 18; tip.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'; } }
   }
   tipFor(h) {
@@ -1854,11 +1994,6 @@ class Component extends DCLogic {
     const X = s[0] - k.x, Y = s[1] - k.y, D = k.q + k.R, A = X * X + Y * Y + k.q * k.q, d = D * D * k.q * k.q - A * (D * D - k.R * k.R); if (d < 0) return null; const t = (D * k.q - Math.sqrt(d)) / A, x = X * t / k.R, y = -Y * t / k.R, z = (D - k.q * t) / k.R, g = k.c[1] * Math.PI / 180;
     return [k.c[0] + Math.atan2(x, z * Math.cos(g) - y * Math.sin(g)) * 180 / Math.PI, Math.asin(this.clamp(z * Math.sin(g) + y * Math.cos(g), -1, 1)) * 180 / Math.PI];
   }
-  /* how to stretch the picture taken with camera a so that it matches camera k */
-  match(a, k) {
-    const e = k.R / Math.sqrt(1 + 2 * k.R / k.q) * .84, n = [0, 0, 0, 0, 0, 0], v = [0, 0, 0], w = [0, 0, 0]; for (const i of [.1, .5, .9]) for (const j of [.1, .5, .9]) { let X = i * this.w, Y = j * this.h; const d = Math.hypot(X - k.x, Y - k.y); if (d > e) { X = k.x + (X - k.x) * e / d; Y = k.y + (Y - k.y) * e / d; } const l = this.back2([X, Y], k); if (!l) continue; const f = this.see(l, a); n[0] += f[0] * f[0]; n[1] += f[0] * f[1]; n[2] += f[0]; n[3] += f[1] * f[1]; n[4] += f[1]; n[5]++; v[0] += f[0] * X; v[1] += f[1] * X; v[2] += X; w[0] += f[0] * Y; w[1] += f[1] * Y; w[2] += Y; }
-    const [p, q, r, s, t, u] = n, A = s * u - t * t, B = r * t - q * u, C = q * t - r * s, det = p * A + q * B + r * C, I = [A, B, C, p * u - r * r, q * r - p * t, p * s - q * q], sol = (o) => [(I[0] * o[0] + I[1] * o[1] + I[2] * o[2]) / det, (I[1] * o[0] + I[3] * o[1] + I[4] * o[2]) / det, (I[2] * o[0] + I[4] * o[1] + I[5] * o[2]) / det], P = sol(v), Q = sol(w); return [P[0], Q[0], P[1], Q[1], P[2], Q[2]];
-  }
   edge(k) { return k.R / Math.sqrt(1 + 2 * k.R / k.q); }
   /* a clean canvas of w by h points */
   sheet(w, h, dpr) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.className = 'lm-sh'; c.style.width = w + 'px'; c.style.height = h + 'px'; x.scale(c.width / w, c.height / h); return [c, x]; }
@@ -1885,39 +2020,31 @@ class Component extends DCLogic {
   }
   soon(f) { document.hidden ? setTimeout(f, 40) : requestAnimationFrame(f); }
   wait1(ms) { const f = this.film; return new Promise((r) => { f.tm.push(setTimeout(() => this.film === f && r(), ms)); }); }
-  /* moves the camera along a path. Every picture knows when it is seen */
-  slide(L, path, ease, ms) {
-    const N = 44, f = this.film, T = L.map(() => []), put = (m) => `matrix(${m.map((v, i) => v.toFixed(i < 4 ? 5 : 2)).join()})`; for (let i = 0; i <= N; i++) { const t = i / N, u = ease(t), k = path(u); L.forEach((o, j) => T[j].push({ offset: t, opacity: +o.show(u, k).toFixed(4), transform: put(o.pos ? o.pos(k) : this.match(o.k, k)) })); }
-    const A = L.map((o, j) => { const a = o.el.animate(T[j], { duration: ms, fill: 'both', easing: 'linear' }); f.an.push(a); return a; }); return Promise.all(A.map((a) => a.finished.catch(() => 0)));
-  }
+  /* time goes by: f gets how much of it, from 0 to 1, once for each frame of the screen */
+  roll(ms, fn) { const f = this.film; return new Promise((ok) => { let t0 = 0; const go = (t) => { if (!this.alive || this.film !== f) return ok(); t0 = t0 || t; const u = this.clamp((t - t0) / ms, 0, 1); fn(u); if (u < 1) requestAnimationFrame(go); else ok(); }; requestAnimationFrame(go); }); }
   async startFilm() {
-    const m = this.map, f = this.film = { an: [], tm: [] }, live = () => this.alive && this.film === f, root = this.root, n = this.narrow(), S = (x) => x * x * x * (x * (x * 6 - 15) + 10), st = (u, a, b) => this.clamp((u - a) / (b - a), 0, 1), L = (a, b, u) => a + (b - a) * u, words = ['n-st', 'n-cty'], C0 = [-83.4, 32.2];
+    const m = this.map, f = this.film = { tm: [] }, live = () => this.alive && this.film === f, root = this.root, n = this.narrow(), S = (x) => .5 * x * x * (3 - 2 * x) + .5 * x * x * x * (x * (x * 6 - 15) + 10), st = (u, a, b) => this.clamp((u - a) / (b - a), 0, 1), L = (a, b, u) => a + (b - a) * u, words = ['n-st', 'n-cty'], C0 = [-83.4, 32.2];
     this.filmOn = false; this.lit1 = this.lamp = false; root.classList.add('filming', 'hold'); root.classList.remove('live'); document.documentElement.classList.add('lm-film'); root.dataset.far = ''; this.pins.forEach((p) => this.wear(p, 0)); this.raise(); m.setMinZoom(0); words.forEach((id) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', 'none'));
     const box = f.box = document.createElement('div'); box.className = 'lm-reel'; m.getCanvasContainer().insertBefore(box, m.getCanvas().nextSibling);
     const G = window.LMball, ball = G && (G.o && !G.o.off ? G.o : G(true)), b = ball ? ball.b : window.LMb(), z1 = n ? 4.35 : 4.95, c1 = n ? [-82.6, 31.6] : [-83.2, 32.5], R1 = 512 * Math.pow(2, z1) / (2 * Math.PI * Math.cos(c1[1] * Math.PI / 180)), h = this.far0('home');
     const near = this.cam(c1, R1, b.x, n ? (b.T + b.B - 62) / 2 : b.y - 6), home = this.cam(h.center, h.R, h.x, h.y), far = this.cam(C0, b.R, b.x, b.y);
-    const go = (A, B) => (u) => this.cam([L(A.c[0], B.c[0], u), L(A.c[1], B.c[1], u)], A.R * Math.pow(B.R / A.R, u), L(A.x, B.x, u), L(A.y, B.y, u)), into = go(far, near), K = 2, low = this.sm ? 2 : 1.25, inn = [], add = (o, l) => { l.push(o); box.append(o.el); return o; };
-    /* the way in: from the whole ball to the southeast. The edge of the ball goes apart from the land */
-    const lim = this.limb(this.edge(home) * .75, this.sm ? 1.5 : 1.25), glow = (k) => { const t = this.clamp((this.zOf(k.R, k.c[1]) - 4.5) / 1.1, 0, 1); return 1 - t * t * (3 - 2 * t); }; let last, wide; const sea = add({ el: lim.sea, pos: lim.pos, show: () => 1 }, inn);
-    for (let i = 1; i <= K; i++) { const o = await this.shoot(into(i / K), low, true, i === K); if (!o) return; const at = (i - .5) / K, w = .2 / K; last = add({ el: o.soft, k: o.k, show: (u) => S(st(u, at - w, at + w)) }, inn); if (o.whole) wide = { el: o.whole, k: near, show: (u) => st(u, .93, .995) }; }
-    const rim = add({ el: lim.rim, pos: lim.pos }, inn); add(wide, inn);
-    /* and the way out. After this the map is already in its place on the cover, and nothing else is drawn until the end */
-    const out = go(near, home), mid = await this.shoot(out(.5), low, true), end = mid && await this.shoot(home, low, true, true); if (!end) return;
-    /* a picture that was never on the screen is drawn there once before it has to move */
-    inn.forEach((o) => { o.el.style.opacity = .001; }); await this.wait1(70); if (ball && !ball.on) for (let i = 0; i < 40 && !ball.on && !ball.off; i++) await this.wait1(50); if (!live()) return;
-    const A = inn.slice(), S0 = ball && ball.on ? ball.size(ball.k()) : 0; rim.show = (u, k) => (S0 ? st(u, 0, .07) : 1) * glow(k);
-    if (S0) {
-      const P = ball.p.s, k = this.cam(C0, ball.p.R, P / 2, P / 2, 1.5 * P), [c, x] = this.sheet(P, P, 1), a = .5 / K, w = .2 / K; x.drawImage(ball.el, 0, 0, P, P); this.core(x, k, P, P); sea.el.after(c); A.splice(1, 0, { el: c, k, show: (u) => (u > a + w * 2 ? 0 : 1) });
-      far.R = b.R * ball.k(); for (let i = 0; i < 5; i++) far.R *= S0 / this.match(k, far)[0]; ball.still(); ball.grow.cancel(); ball.show.cancel(); box.append(ball.el); A.push({ el: ball.el, k, show: (u) => 1 - st(u, .004, .07) }); inn.push({ el: c });
-    }
-    const D1 = 1850, tale = this.cast(f, near, D1); this.slide(A, go(far, near), S, D1);
-    await this.wait1(D1 + 260); [...inn].forEach((o) => { if (![sea, last, rim, wide].includes(o)) o.el.remove(); }); if (ball) ball.end(); [mid.soft, end.soft, end.whole].forEach((e) => { e.style.opacity = .001; }); sea.el.after(end.soft, mid.soft); box.append(end.whole); this.prep(f); await tale;
-    const Z = [{ ...sea, show: (u) => 1 - st(u, .985, 1) }, { el: end.soft, k: home, show: () => 1 }, { el: mid.soft, k: mid.k, show: (u) => 1 - S(st(u, .58, .86)) }, { ...last, show: (u) => 1 - S(st(u, .12, .42)) }, { ...rim, show: (u, k) => glow(k) * (1 - st(u, .97, .999)) }, { el: wide.el, k: near, show: (u) => 1 - st(u, 0, .05) }, { el: end.whole, k: home, show: (u) => S(st(u, .95, .998)) }]; await this.slide(Z, out, S, 1700); if (live()) this.endFilm(false);
+    const path = (A, B) => (u) => this.cam([L(A.c[0], B.c[0], u), L(A.c[1], B.c[1], u)], A.R * Math.pow(B.R / A.R, u), L(A.x, B.x, u), L(A.y, B.y, u)), into = path(far, near), out = path(near, home), low = this.sm ? 2 : 1.5, W = this.w, H = this.h, R = f.reel = window.LM.reel(W, H, Math.min(this.pr(), low)); if (!R) return this.endFilm(true);
+    /* the pictures, one by one, while the ball grows. The edge of the ball goes apart from the land, so it is always sharp */
+    const E = this.edge(home) * .75, lim = this.limb(E, this.sm ? 1.5 : 1.25), half = E / (2 * (E + 96)), glow = (k) => { const v = this.clamp((this.zOf(k.R, k.c[1]) - 4.5) / 1.1, 0, 1); return 1 - v * v * (3 - 2 * v); }; R.put('sea', lim.sea); R.put('rim', lim.rim);
+    for (const [n, k, whole] of [['a', into(.5)], ['n', near, 1], ['m', out(.5)], ['h', home, 1]]) { const o = await this.shoot(k, low, true, whole); if (!o || !live()) return; R.put(n, o.soft, k); if (whole) R.put(n + 'w', o.whole, k); [o.soft, o.whole].forEach((c) => { if (c) c.width = c.height = 1; }); }
+    if (ball && !ball.on) for (let i = 0; i < 40 && !ball.on && !ball.off; i++) await this.wait1(50); if (!live()) return;
+    if (ball && ball.on) { const s = ball.p.s, k = this.cam(C0, ball.p.R, s / 2, s / 2, 1.5 * s), [c, x] = this.sheet(s, s, 1); x.drawImage(ball.el, 0, 0, s, s); this.core(x, k, s, s); R.put('b', c, k, s, s); R.put('bw', ball.el, k, s, s); await this.wait1(30); if (!live()) return; }
+    const B = R.has('b'), show = (k, o) => R.draw(k, { half, ...o });
+    const inn = (u) => { const k = into(u); show(k, { rim: glow(k) * (B ? st(u, 0, .05) : 1), land: [[B ? 'b' : 'a', 1], ['a', st(u, .1, .4)], ['n', st(u, .5, .85)]], full: [['bw', B ? 1 - st(u, 0, .05) : 0], ['nw', st(u, .92, .995)]] }); };
+    const away = (u) => { const k = out(u); show(k, { rim: glow(k), land: [['h', 1], ['m', 1 - st(u, .55, .88)], ['n', 1 - st(u, .12, .45)]], full: [['nw', 1 - st(u, 0, .06)], ['hw', st(u, .9, .995)]] }); };
+    /* it starts exactly where the ball of the first moment is, and that one leaves */
+    if (B) { far.R = b.R * ball.k(); ball.still(); ball.grow.cancel(); ball.show.cancel(); ball.el.style.opacity = 1; ball.el.style.transform = ball.fit(ball.k0 = far.R / b.R); } inn(0); box.append(R.el); await this.wait1(34); if (ball) ball.end(); if (!live()) return;
+    const D1 = 2300, D2 = 2300, tale = this.cast(f, near, D1); await this.roll(D1, (t) => inn(S(t))); if (!live()) return; this.prep(f); await tale; if (!live()) return; await this.roll(D2, (t) => away(S(t))); if (live()) this.endFilm(false);
   }
   /* while the scene is still, what comes after it gets ready out of sight: the names, the light of the counties and the dots, a few at a time */
   async prep(f) {
-    const m = this.map, live = () => this.alive && this.film === f; await this.wait1(700); if (!live()) return; ['n-st', 'n-cty'].forEach((id) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', 'visible')); this.lamp = true; this.raise();
-    for (let i = 0; i < this.pins.length; i += 8) { await this.wait1(40); if (!live()) return; this.pins.slice(i, i + 8).forEach((p) => { if (p.off) return; if (!p.mk) this.dom(p); if (!p.on) { p.mk.addTo(m); p.on = true; } }); }
+    const m = this.map, live = () => this.alive && this.film === f; await this.wait1(240); if (!live()) return; window.LM.warm(m); await this.wait1(900); if (!live()) return; ['n-st', 'n-cty'].forEach((id) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', 'visible')); this.lamp = true; this.raise();
+    for (let i = 0; i < this.pins.length; i += 6) { await this.wait1(60); if (!live()) return; this.pins.slice(i, i + 6).forEach((p) => this.dots.photo(p)); }
   }
   /* who comes out in the scene: a buyer, a wholesaler and an owner */
   async cast(f, k, t0) {
@@ -1939,14 +2066,14 @@ class Component extends DCLogic {
   mail(p) { const e = document.createElement('div'), d = p.d; e.className = 'ml lm-float'; const o = document.createElement('span'); o.className = 'mo'; o.innerHTML = '<svg viewBox="0 0 100 100"><path d="' + (d.ring ? window.LM.outline(d.ring) : 'M20 30L62 16L84 48L70 84L26 74Z') + '"></path></svg>'; const x = document.createElement('span'), a = document.createElement('b'), b = document.createElement('span'); a.textContent = this.usd(d.$) + ' · ' + this.num(d.a >= 10 ? Math.round(d.a * 10) / 10 : d.a) + ' ac'; b.textContent = this.county(p.c) + ', ' + p.s; x.append(a, b); const n = document.createElement('em'); n.textContent = 'New deal'; e.append(o, x, n); this.inbox.prepend(e); if (this.narrow()) while (this.inbox.children.length > 1) this.inbox.lastChild.remove(); }
   endFilm(cut) {
     const f = this.film; if (!f) return; this.film = null; this.filmOn = false; f.tm.forEach(clearTimeout); const root = this.root, m = this.map, G = window.LMball, box = f.box, cast = f.cast; if (window.LM.main) window.LM.main.peek(null); ['n-st', 'n-cty'].forEach((id) => m.getLayer(id) && m.setLayoutProperty(id, 'visibility', 'visible'));
-    this.still(); if (cut) { this.go(0); m.redraw(); } root.classList.remove('filming', 'near', 'hold'); document.documentElement.classList.remove('lm-film'); if (G && G.o) { const o = G.o; o.still(); if (cut && o.el.isConnected && !f.an.length) { const a = o.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }); a.onfinish = () => o.end(); } else o.end(); }
-    if (cast) cast.classList.add('out'); this.inbox.classList.add('out'); const a = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: cut ? 260 : 340, easing: 'ease-in-out', fill: 'forwards' }); a.onfinish = () => { f.an.forEach((q) => q.cancel()); box.querySelectorAll('canvas').forEach((c) => { c.width = c.height = 1; }); box.remove(); };
+    this.still(); if (cut) { this.go(0); m.redraw(); } root.classList.remove('filming', 'near', 'hold'); document.documentElement.classList.remove('lm-film'); if (G && G.o) { const o = G.o; o.still(); if (cut && o.el.isConnected) { const a = o.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }); a.onfinish = () => o.end(); } else o.end(); }
+    if (cast) cast.classList.add('out'); this.inbox.classList.add('out'); const a = box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: cut ? 260 : 340, easing: 'ease-in-out', fill: 'forwards' }); a.onfinish = () => { if (f.reel) f.reel.end(); box.remove(); };
     setTimeout(() => { if (cast) cast.remove(); if (this.inbox && !this.film) { this.inbox.textContent = ''; this.inbox.classList.remove('out'); } }, 460); this.light(true);
   }
   replay() { if (this.film || !this.map || !this.geo || this.calm()) return false; if (this.state.view !== 'home') this.setView('home', false, true); this.still(); setTimeout(() => this.alive && !this.film && this.startFilm(), 40); return true; }
   paint() {
     const s = this.state; if (!this.map) return; this.drift();
-    if (this.scaleEl && this.scaleT && s.view !== 'home') { const c = this.map.getCenter(), mi = Math.cos(c.lat * Math.PI / 180) * 24901 / (512 * Math.pow(2, this.map.getZoom())), v = [.05, .1, .2, .5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 300, 500, 1000].filter((o) => o / mi <= 120).pop() || .05; this.scaleEl.style.width = Math.round(v / mi) + 'px'; const tx = v < .2 ? Math.round(v * 5280 / 50) * 50 + ' ft' : v + ' mi'; if (this.scaleT.textContent !== tx) this.scaleT.textContent = tx; }
+    if (this.scaleEl && this.scaleT && s.view !== 'home' && this.w >= 1399 && (!this.map.isMoving() || performance.now() - (this.sct || 0) > 160)) { this.sct = performance.now(); const c = this.map.getCenter(), mi = Math.cos(c.lat * Math.PI / 180) * 24901 / (512 * Math.pow(2, this.map.getZoom())), v = [.05, .1, .2, .5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 300, 500, 1000].filter((o) => o / mi <= 120).pop() || .05; { const q = Math.round(v / mi) + 'px'; if (this.scw !== q) { this.scw = q; this.scaleT.style.width = this.scaleEl.lastElementChild.style.width = q; } } const tx = v < .2 ? Math.round(v * 5280 / 50) * 50 + ' ft' : v + ' mi'; if (this.scaleT.textContent !== tx) this.scaleT.textContent = tx; }
   }
 
   /* ---------- what the panel shows ---------- */
@@ -1974,6 +2101,8 @@ class Component extends DCLogic {
   placesIn(k, st) { const t = this.state.tab, n = {}, g = this.geo, add = (l) => l.forEach((d) => { if (k === 'c' && d.s !== st) return; const q = k === 's' ? d.s : d.c; n[q] = (n[q] || 0) + 1; }); if (t !== 'w' && t !== 'd') add(g.boxes); if (t !== 'b' && t !== 'd') add(g.areas); if (t !== 'b' && t !== 'w') add(g.deals); const now = k === 's' ? this.state.st : this.state.cty && this.state.cty.n; if (now && !n[now]) n[now] = 0; return Object.keys(n).filter((q) => k === 'c' || this.byS[q]).map((q) => ({ key: q, v: q, n: k === 's' ? this.byS[q].n : this.county(q), c: n[q] })).sort((x, y) => (x.n < y.n ? -1 : 1)).map((q) => ({ key: q.key, v: q.v, t: q.n + (q.c ? ' (' + q.c + ')' : '') })); }
   sizeT(b) { return b.a && b.b ? this.near1(b.a) + '–' + this.near1(b.b) : b.a ? this.near1(b.a) + '+' : b.b ? 'Up to ' + this.num(b.b) : 'Any size'; }
   keyOf(d) { return d.owner || d.who || d.id || d.c + d.s + d.d; }
+  /* the place, drawn with one line when it opens */
+  sketch(k, make) { const t = this.sks || (this.sks = {}); return t[k] || (t[k] = (el) => { if (!el || el.__k === k) return; el.__k = k; el.classList.remove('in'); el.innerHTML = make(); setTimeout(() => el.classList.add('in'), 260); }); }
   /* your own posts say Edit instead of Message */
   item(sel) {
     const r = this.item0(sel), LM = window.LM, A = LM.acct, q = this.pinOf(sel), d = q && q.d; if (!A || !A.me || !d || d.owner !== A.me.id) return r; const posts = () => LM.desk.open('posts');
@@ -1982,21 +2111,22 @@ class Component extends DCLogic {
   item0(sel) {
     const s = this.state, g = this.geo, LM = window.LM, p = this.pinOf(sel), d = p.d, place = this.county(d.c) + ', ' + d.s, near = (list, row) => list.map((q, i) => ({ q, i, m: this.miles(d, q) })).sort((a, b) => a.m - b.m).slice(0, 4).map((o) => ({ ...row.call(this, o.q, o.i), u: Math.max(1, Math.round(o.m)) + ' mi away' })), url = d.slug ? (location.protocol === 'https:' ? location.origin : 'https://landmatch-v2.netlify.app') + '/b/' + encodeURIComponent(d.slug) : '', page = () => LM.person.open(d.slug || d.owner), open = !!s.more, X = sel.k === 'd' && LM.dx[d.id] || {}, says = String(X.description || d.says || '').replace(/\n{3,}/g, '\n\n'), T = (k, v, x) => v ? [{ k, v, s: x || '' }] : [], chips = (t, c, l) => l.length ? [{ key: t, t, c, l: l.map((q) => typeof q === 'string' ? { key: q, t: q, p: true } : { key: q.t, ...q, p: false }) }] : [];
     const pics = sel.k !== 'd' ? [] : (Array.isArray(X.photos) && X.photos.length ? X.photos : [d.pic]).filter((u) => /^https:\/\//.test(u || '')).slice(0, 10), css = (u) => 'url("' + u.replace(/["\\\n]/g, '') + '")', ph = Math.min(s.ph || 0, Math.max(0, pics.length - 1));
-    const base = { pic: '', pics: false, picL: [], av: '', im: '', avc: '', cover: d.cover ? 'url("' + d.cover.replace(/["\\\n]/g, '') + '")' : '', badges: [], price: '', per: '', ring: '', tiles: [], sets: [], says, open: open ? 'all' : '', long: says.length > 210, more: () => this.setState({ more: !open }), moreT: open ? 'Show less' : 'Read more', mask: '', since: '', links: !!url, prof: page, pro: () => { const f = () => { const e = document.getElementById('pricing'); if (e) e.scrollIntoView({ behavior: 'smooth' }); }; this.setView('home'); setTimeout(f, 420); }, shareT: s.shared ? 'Link copied' : 'Share', share: () => { const done = () => { this.setState({ shared: true }); setTimeout(() => this.alive && this.setState({ shared: false }), 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: d.who || place, url }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => {}); }, loc: place, locS: '', a1p: false, a1m: false, a2: null, a2m: true, a2h: '', near: false, nearT: '', nearL: [] };
+    const base = { pic: '', pics: false, picL: [], av: '', im: '', avc: '', cover: d.cover ? 'url("' + d.cover.replace(/["\\\n]/g, '') + '")' : '', badges: [], price: '', per: '', ring: '', tiles: [], sets: [], says, open: open ? 'all' : '', long: says.length > 300, sz: says.length < 130 ? 'l1' : says.length < 330 ? 'l2' : 'l3', more: () => this.setState({ more: !open }), moreT: open ? 'Show less' : 'Read more', mask: '', since: '', links: !!url, plain: !url, prof: page, profL: 'Open the profile of ' + (d.who || 'this buyer'), draw: this.sketch(sel.k + d.lng + d.lat + (d.ring ? 'r' : ''), () => LM.slab({ at: [d.lng, d.lat], mi: d.r || 1, ring: sel.k === 'd' ? d.ring : null, tone: sel.k === 'd' ? 'green' : sel.k === 'w' ? 'violet' : d.p ? 'red' : 'blue', bare: true, plain: true, w: 112, h: 92, label: 'Where it is' })), pro: () => { const f = () => { const e = document.getElementById('pricing'); if (e) e.scrollIntoView({ behavior: 'smooth' }); }; this.setView('home'); setTimeout(f, 420); }, shareT: s.shared ? 'Link copied' : 'Share', share: () => { const done = () => { this.setState({ shared: true }); setTimeout(() => this.alive && this.setState({ shared: false }), 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: d.who || place, url }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => {}); }, loc: place, locS: '', a1p: false, a1m: false, a2: null, a2m: true, a2h: '', near: false, nearT: '', nearL: [] };
     if (sel.k === 'b') {
       const k = this.keyOf(d), av = { hoa: 'HOA', wetlands: 'Wetlands', flood: 'Flood zone', powerlines: 'Power lines', main_road: 'Main road' }, need = { w: 'Water', s: 'Sewer or septic', p: 'Power' };
       const dl = g.deals.map((q, i) => ({ q, i })).filter((o) => o.q.a && o.q.$ && this.fits(d, o.q.a, o.q.$)).map((o) => ({ ...o, m: this.miles(d, o.q) })).filter((o) => o.m <= 150).sort((u, v) => u.m - v.m).slice(0, 3), more = d.owner ? g.boxes.map((q, i) => ({ q, i })).filter((o) => o.q.owner === d.owner && o.i !== sel.i) : [];
-      return { ...base, tone: d.p ? 'pro' : 'free', av: d.who ? LM.initials(d.who) : '', im: d.img || '', avc: d.p ? 'pro' : 'free', badges: [...(d.isNew ? [{ key: 'n', t: 'New', c: 'nw' }] : []), { key: 'p', t: d.p ? 'Buyer Pro' : 'Active buyer', c: d.p ? 'pp' : '' }], t: d.who || place, kind: this.typeOf(d).replace(/ \((.*)\)$/, ', $1'), loc: place, locS: this.num(d.r) + '-mile radius' + ((d.zips || []).length ? ', ZIP ' + d.zips.slice(0, 3).join(', ') : ''), since: 'Posted ' + this.day(d.d),
-        tiles: [...T('Acres', this.sizeT(d)), ...T('Max price', d.$ == null ? 'Open' : this.usdT(d.$), d.$ == null ? '' : d.u === 'a' ? 'per acre' : 'per lot'), ...T('Pays with', { cash: 'Cash', financing: 'Financing', either: 'Cash or loan' }[d.fund]), ...T('Closes in', d.close ? d.close + ' days' : ''), ...T('Earnest money', d.emd ? this.usd(d.emd) : ''), ...T('Wants', d.l ? d.l + (d.l === 1 ? ' lot' : ' lots') : '')],
+      const words = says || 'Looking for ' + (d.a || d.b ? this.acres(d).replace(/^Up/, 'up') : 'land of any size') + ' in ' + place + (d.$ ? ', up to ' + this.usdT(d.$) + (d.u === 'a' ? ' an acre' : ' a lot') : '') + '.';
+      return { ...base, says: words, sz: words.length < 130 ? 'l1' : base.sz, tone: d.p ? 'pro' : 'free', av: d.who ? LM.initials(d.who) : 'LM', im: d.img || '', avc: d.p ? 'pro' : 'free', badges: [...(d.isNew ? [{ key: 'n', t: 'New', c: 'nw' }] : []), { key: 'p', t: d.p ? 'Buyer Pro' : 'Active buyer', c: d.p ? 'pp' : '' }], t: d.who || place, kind: this.typeOf(d).replace(/ \((.*)\)$/, ', $1'), loc: place, locS: this.num(d.r) + (d.r === 1 ? ' mile around' : ' miles around') + ((d.zips || []).length ? ', ZIP ' + d.zips.slice(0, 3).join(', ') : ''), since: 'Posted ' + this.day(d.d),
+        tiles: [...T('Lot size', this.sizeT(d) + (d.a || d.b ? (d.b === 1 && !d.a || d.a === 1 && d.b === 1 ? ' acre' : ' acres') : '')), ...T('Max price', d.$ == null ? 'Open' : this.usdT(d.$), d.$ == null ? '' : d.u === 'a' ? 'an acre' : 'a lot'), ...T('Pays with', { cash: 'Cash', financing: 'Financing', either: 'Cash or loan' }[d.fund]), ...T('Closes in', d.close ? d.close + ' days' : ''), ...T('Earnest money', d.emd ? this.usd(d.emd) : ''), ...T('Wants', d.l ? d.l + (d.l === 1 ? ' lot' : ' lots') : '')],
         saysT: 'What they’re looking for', sets: [...chips('Must have', 'ok', d.w.split('').map((q) => need[q]).filter(Boolean)), ...chips('Avoids', 'no', [...(d.avoid || []).map((q) => av[q] || q), ...(d.avoidX ? [d.avoidX] : [])]), ...chips('Zoning', '', d.zon ? d.zon.split(/\s*,\s*/).slice(0, 5) : []), ...chips('Also buys in', '', more.map((o) => ({ t: o.q.c + ', ' + o.q.s, on: () => this.select('b', o.i) })))],
         mask: d.mask || '', a1p: true, a1T: 'Send a deal', a1: () => LM.flow.send({ to: k, s: d.s, c: d.c }), a2T: 'Message', a2: () => LM.msg.buyer(d), near: dl.length > 0, nearT: 'Closest deals of this size and price', nearL: dl.map((o) => ({ ...this.rowD(o.q, o.i), u: Math.max(1, Math.round(o.m)) + ' mi away' })) };
     }
     if (sel.k === 'd') {
       const list = d.a && d.$ ? g.boxes.map((q, i) => ({ q, i })).filter((o) => this.fits(o.q, d.a, d.$)).map((o) => ({ ...o, m: this.miles(d, o.q) })).sort((u, v) => u.m - v.m) : [], f = d.f || {};
       const xf = { zoning: X.zoning, road: X.road_access, water: X.water, sewer: X.sewer, power: X.power, flood: X.flood_zone }; Object.keys(xf).forEach((k) => { if (!xf[k]) delete xf[k]; }); Object.assign(xf, Object.fromEntries(Object.entries(f).filter((q) => !(q[0] in xf))));
-      return { ...base, tone: 'deal', links: false, cover: pics.length ? css(pics[ph]) : '', pic: pics.length ? 'pic' : '', pics: pics.length > 1, picL: pics.map((u, i) => ({ key: i + u, u: css(u), c: i === ph ? 'on' : '', a: 'Photo ' + (i + 1) + ' of ' + pics.length, on: () => this.setState({ ph: i }) })), badges: [{ key: 's', t: d.st === 'u' ? 'Under contract' : 'Available', c: d.st === 'u' ? 'nw' : 'gd' }], t: d.a ? this.num(d.a) + (d.a === 1 ? ' acre' : ' acres') : 'Land', kind: 'Off-market deal', loc: place, locS: 'Listed ' + this.day(d.d) + (d.who && d.who !== 'LandMatch member' ? ' by ' + d.who : ''), price: d.$ ? this.usd(d.$) : 'Ask for price', per: d.$ && d.a ? this.usd(d.$ / d.a) + ' an acre' : '', ring: d.ring ? LM.outline(d.ring, 100, 6) : '', saysT: 'About this deal', tiles: [['Road', xf.road], ['Power', xf.power], ['Water', xf.water], ['Sewer', xf.sewer], ['Zoning', xf.zoning], ['Flood zone', xf.flood], ['APN', X.apn]].flatMap((q) => T(q[0], q[1])), a1m: true, a1T: 'Message seller', a1: () => LM.msg.deal(d), a2T: s.shared ? 'Link copied' : 'Share it', a2m: false, a2: () => { const u = (location.protocol === 'https:' ? location.origin : 'https://landmatch-v2.netlify.app') + '/d/' + d.id, done = () => { this.setState({ shared: true }); setTimeout(() => this.alive && this.setState({ shared: false }), 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: place, url: u }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(u).then(done, () => {}); }, near: list.length > 0, nearT: list.length + (list.length === 1 ? ' buyer wants' : ' buyers want') + ' this size and price', nearL: list.slice(0, 4).map((o) => ({ ...this.rowB(o.q, o.i), u: Math.max(1, Math.round(o.m)) + ' mi away' })) };
+      return { ...base, tone: 'deal', links: false, plain: true, cover: pics.length ? css(pics[ph]) : '', pic: pics.length ? 'pic' : '', pics: pics.length > 1, picL: pics.map((u, i) => ({ key: i + u, u: css(u), c: i === ph ? 'on' : '', a: 'Photo ' + (i + 1) + ' of ' + pics.length, on: () => this.setState({ ph: i }) })), badges: [{ key: 's', t: d.st === 'u' ? 'Under contract' : 'Available', c: d.st === 'u' ? 'nw' : 'gd' }], t: d.$ ? this.usd(d.$) : 'Ask for price', kind: (d.a ? this.num(d.a) + (d.a === 1 ? ' acre' : ' acres') : 'Land') + (d.$ && d.a ? ', ' + this.usd(d.$ / d.a) + ' an acre' : ''), loc: place, locS: 'Listed ' + this.day(d.d) + (d.who && d.who !== 'LandMatch member' ? ' by ' + d.who : ''), saysT: 'About this deal', tiles: [['Road', xf.road], ['Power', xf.power], ['Water', xf.water], ['Sewer', xf.sewer], ['Zoning', xf.zoning], ['Flood zone', xf.flood], ['APN', X.apn]].flatMap((q) => T(q[0], q[1])), a1m: true, a1T: 'Message seller', a1: () => LM.msg.deal(d), a2T: s.shared ? 'Link copied' : 'Share it', a2m: false, a2: () => { const u = (location.protocol === 'https:' ? location.origin : 'https://landmatch-v2.netlify.app') + '/d/' + d.id, done = () => { this.setState({ shared: true }); setTimeout(() => this.alive && this.setState({ shared: false }), 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: place, url: u }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(u).then(done, () => {}); }, near: list.length > 0, nearT: list.length + (list.length === 1 ? ' buyer wants' : ' buyers want') + ' this size and price', nearL: list.slice(0, 4).map((o) => ({ ...this.rowB(o.q, o.i), u: Math.max(1, Math.round(o.m)) + ' mi away' })) };
     }
-    const cnt = (n) => String(g.boxes.filter((b) => this.miles(b, d) <= n).length); return { ...base, tone: 'wh', av: d.who ? LM.initials(d.who) : '', im: d.img || '', avc: 'wh', badges: [{ key: 'w', t: 'Sourcing now', c: '' }], t: d.who || place, kind: 'Wholesaler', locS: d.r ? this.num(d.r) + '-mile marketing area' : 'Marketing here now', saysT: 'How they work', tiles: [...T('Buyers within 50 mi', cnt(50)), ...T('Within 100 mi', cnt(100)), ...T('Wholesaling for', d.years)], sets: [...chips('Finds land with', '', d.ch || []), ...chips('Sends buyers', '', d.ty || []), ...chips('Closes with', '', d.ends || []), ...chips('Also works in', '', d.owner ? g.areas.map((q, i) => ({ q, i })).filter((o) => o.q.owner === d.owner && o.i !== sel.i).map((o) => ({ t: o.q.c + ', ' + o.q.s, on: () => this.select('w', o.i) })) : [])], mask: d.mask || '', a1m: true, a1T: 'Message', a1: () => LM.msg.seller(d), a2T: 'View profile', a2m: false, a2: page, links: false, near: true, nearT: 'Closest buy boxes', nearL: near(g.boxes, this.rowB) };
+    const cnt = (n) => String(g.boxes.filter((b) => this.miles(b, d) <= n).length); return { ...base, tone: 'wh', av: d.who ? LM.initials(d.who) : '', im: d.img || '', avc: 'wh', badges: [{ key: 'w', t: 'Sourcing now', c: '' }], t: d.who || place, kind: 'Wholesaler', locS: d.r ? this.num(d.r) + '-mile marketing area' : 'Marketing here now', saysT: 'How they work', tiles: [...T('Buyers within 50 mi', cnt(50)), ...T('Within 100 mi', cnt(100)), ...T('Wholesaling for', d.years)], sets: [...chips('Finds land with', '', d.ch || []), ...chips('Sends buyers', '', d.ty || []), ...chips('Closes with', '', d.ends || []), ...chips('Also works in', '', d.owner ? g.areas.map((q, i) => ({ q, i })).filter((o) => o.q.owner === d.owner && o.i !== sel.i).map((o) => ({ t: o.q.c + ', ' + o.q.s, on: () => this.select('w', o.i) })) : [])], mask: d.mask || '', a1m: true, a1T: 'Message', a1: () => LM.msg.seller(d), a2T: 'View profile', a2m: false, a2: page, links: false, plain: true, near: true, nearT: 'Closest buy boxes', nearL: near(g.boxes, this.rowB) };
   }
   renderVals() {
     const s = this.state, g = s.ready ? this.geo : null, v = s.view, set = (o) => () => this.setState(o), tog = (k) => () => this.setState({ L: { ...this.state.L, [k]: !this.state.L[k] } });
@@ -2023,7 +2153,7 @@ class Component extends DCLogic {
       title, sub, crumb, back: () => this.back(), tabs: { a: s.tab === 'a', b: s.tab === 'b', d: s.tab === 'd', w: s.tab === 'w' }, tabA: set({ tab: 'a' }), tabB: set({ tab: 'b' }), tabD: set({ tab: 'd' }), tabW: set({ tab: 'w' }), rows, notNear: !s.near, hdc: s.st || s.near ? '' : 'us',
       stV: s.st || '', stC: s.st ? 'on' : '', stL: g ? this.placesIn('s') : [], onState: (e) => { const a = e.target.value; if (a) this.openState(a); else { this.setState({ st: null, cty: null, sel: null }); this.aim(); } }, hasCty: !!s.st, ctV: s.cty ? s.cty.n : '', ctC: s.cty ? 'on' : '', ctL: g && s.st ? this.placesIn('c', s.st) : [], onCty: (e) => { const c = this.counties(s.st).find((q) => q.n === e.target.value); this.setState({ cty: c ? { s: s.st, n: c.n, x: c.x, y: c.y } : null, sel: null }); this.aim(); }, hasType: !s.st && (s.tab === 'a' || s.tab === 'b'), bt: s.bt, btc: s.bt ? 'on' : '', types: g ? [...new Set(g.boxes.map((b) => this.typeOf(b)))].sort().map((t) => ({ key: t, v: t })) : [], onType: (e) => this.setState({ bt: e.target.value }), dem: s.dem, togDem: () => { this.setState({ dem: !s.dem }); if (!s.dem && this.map.getZoom() > 7.5) { this.setState({ st: null, cty: null, sel: null }); this.aim(); } }, lotFoot: !!(s.near && s.near.lot), emC: s.tab === 'w' ? 'lm-violet' : 'lm-red', emT: s.tab === 'w' ? 'Post where you wholesale' : 'Post your buy box', emGo: () => (s.tab === 'w' ? window.LM.flow.turf(this.spotNow()) : this.post0()), footGo: () => (s.near && s.near.lot ? window.LM.flow.deal(s.near.lot) : s.tab === 'b' || s.tab === 'a' ? this.post0() : s.tab === 'd' ? window.LM.flow.deal(this.spotNow()) : window.LM.flow.turf(this.spotNow())), sheet: ['peek', 'half', 'tall'][s.sheet], grip: () => { if (Date.now() - (this.gripped || 0) > 300) this.setState({ sheet: s.sheet === 1 ? 2 : 1 }); }, gripDown: (e) => { const y = e.clientY, up = (q) => { removeEventListener('pointerup', up); const dy = q.clientY - y; if (Math.abs(dy) > 24) { this.gripped = Date.now(); this.setState({ sheet: this.clamp(this.state.sheet + (dy < 0 ? 1 : -1), 0, 2) }); } }; addEventListener('pointerup', up); }, empty, footC: s.near && s.near.lot || s.tab === 'd' ? 'lm-green' : s.tab === 'w' ? 'lm-violet' : 'lm-red', postLabel: s.near && s.near.lot ? 'Post this lot as a deal' : s.tab === 'd' ? 'Post a deal' : s.tab === 'w' ? 'Post where you wholesale' : s.cty && s.tab === 'b' ? 'Post a buy box in ' + this.county(s.cty.n) : 'Post your buy box',
       it: s.sel && g ? this.item(s.sel) : blank,
-      apnGo: () => window.LM.apn.open(s.q && window.LM.apn.like(s.q) ? { apn: s.q.trim() } : {}), showKey: v === 'explore', showFab: v === 'explore' && !s.sel, addOn: !!s.add, togAdd: (e) => { e.stopPropagation(); this.setState({ add: !s.add }); }, addBox: () => { this.setState({ add: false }); window.LM.flow.buy(); }, addDeal: () => { this.setState({ add: false }); window.LM.flow.deal(); }, addArea: () => { this.setState({ add: false }); window.LM.flow.turf(); },
+      apnGo: () => window.LM.apn.open(s.q && window.LM.apn.like(s.q) ? { apn: s.q.trim() } : {}), showKey: v === 'explore', showFab: v === 'explore' && !s.sel, addOn: !!s.add, addC: s.add ? 'op' : '', togAdd: (e) => { e.stopPropagation(); this.setState({ add: !s.add }); }, addBox: () => { this.setState({ add: false }); window.LM.flow.buy(); }, addDeal: () => { this.setState({ add: false }); window.LM.flow.deal(); }, addArea: () => { this.setState({ add: false }); window.LM.flow.turf(); },
       zoomIn: () => this.map && this.nudge(1, 360), zoomOut: () => this.map && this.nudge(-1, 360), resetMap: () => { this.unmark(); this.setState({ st: null, cty: null, sel: null, pc: null }); this.aim(); }
     };
   }
@@ -2034,7 +2164,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
       h('div', { ref: v.turnRef, class: "lm-turn", "aria-hidden": "true" }),
       h('div', { ref: v.inboxRef, class: "lm-inbox", "aria-hidden": "true" }),
       h('div', { ref: v.tipRef, class: "lm-tip", style: "opacity: 0", "aria-hidden": "true" }, h('b', null, $(v.tip?.t)), h('span', null, $(v.tip?.s))),
-      v.full ? h('header', { class: "lm-top", style: "position: absolute; left: 0; right: 0; top: 0; height: 68px; background: #0C0D0E; border-bottom: 1px solid #222428; display: flex; align-items: center; gap: 36px; padding: 0 20px 0 24px; z-index: 7" }, 
+      v.full ? h('header', { class: "lm-top", style: "position: absolute; left: 0; right: 0; top: 0; height: 68px; background: #0F141E; border-bottom: 1px solid #262F40; display: flex; align-items: center; gap: 36px; padding: 0 20px 0 24px; z-index: 7" }, 
           h('a', { href: "Main.dc.html", "aria-label": "LandMatch home", style: "display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: #FBFBFC" }, 
             h('svg', { width: "26", height: "32", viewBox: "83 133 220 304", "aria-hidden": "true" }, 
               h('path', { d: "M193,435 C170,395 85,330 85,243 A108,108 0 1 1 301,243 C301,330 216,395 193,435 Z", fill: "#E11D48" }),
@@ -2064,7 +2194,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
             h('svg', { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" })))) : null,
       v.showPanel ? h('aside', { class: "lm-panel lm-float " + $(v.sheet) + " " + $(v.oneC), "aria-label": "Map results", style: "--ptop: " + $(v.ptop) }, 
           h('button', { class: "lm-grip", "aria-label": "Resize the list", onClick: v.grip, onPointerDown: v.gripDown }, h('i', null)),
-          v.notPost ? h('div', { class: "lm-find", style: "position: relative; display: flex; align-items: center; height: 58px; border-bottom: 1px solid #222428; padding-right: 7px; flex: none" }, 
+          v.notPost ? h('div', { class: "lm-find", style: "position: relative; display: flex; align-items: center; height: 58px; border-bottom: 1px solid #262F40; padding-right: 7px; flex: none" }, 
               h('div', { class: "lm-search", style: "padding: 0 10px 0 22px" }, 
                 h('svg', { width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "aria-hidden": "true" }, h('circle', { cx: "11", cy: "11", r: "6.5" }), h('path', { d: "M20 20l-4.2-4.2" })),
                 h('input', { type: "text", "aria-label": "Search a county, state or city", placeholder: "County, city, ZIP or address", autocomplete: "off", value: v.q, onInput: v.onQ, onFocus: v.onQFocus, onBlur: v.onQBlur, onKeyDown: v.onQKey }),
@@ -2122,39 +2252,42 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
                   h('button', { class: "lm-btn sm " + $(v.emC), onClick: v.emGo }, $(v.emT))) : null), v.lotFoot ? h('div', { class: "lm-ft pl-b" }, 
                 h('button', { class: "lm-btn sm " + $(v.footC), onClick: v.footGo }, $(v.postLabel))) : null) : null,
           v.isItem ? h('div', { class: "lm-scroll lm-fade lm-one " + $(v.it?.tone) }, 
-              h('div', { class: "cv " + $(v.it?.pic) }, 
-                v.it?.cover ? h('span', { class: "ph", style: "background-image: " + $(v.it?.cover) }) : null,
+              h('div', { class: "tp" }, 
                 h('button', { class: "lm-crumb", onClick: v.back }, 
-                  h('svg', { width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M19 12H5M11 6l-6 6 6 6" })),
+                  h('svg', { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M19 12H5M11 6l-6 6 6 6" })),
                   $(v.crumb)),
                 h('div', { class: "bd" }, 
                   (v.it?.badges || []).map((b, i) => h(F, { key: b.key ?? i }, h('span', { class: b.c }, $(b.t)))))),
-              h('div', { class: "hd" }, 
-                v.it?.av ? h('i', { class: "lm-av big " + $(v.it?.avc) }, $(v.it?.av), v.it?.im ? h('img', { src: v.it?.im, alt: "" }) : null) : null,
-                h('div', { class: "tx" }, h('h2', null, $(v.it?.t)), h('p', null, $(v.it?.kind)))),
+              v.it?.cover ? h('div', { class: "cv " + $(v.it?.pic), style: "background-image: " + $(v.it?.cover) }) : null,
               v.it?.pics ? h('div', { class: "pics" }, 
                   (v.it?.picL || []).map((g, i) => h(F, { key: g.key ?? i }, h('button', { type: "button", class: g.c, "aria-label": g.a, onClick: g.on, style: "background-image: " + $(g.u) })))) : null,
-              v.it?.links ? h('div', { class: "lk" }, 
-                  h('button', { onClick: v.it?.prof }, 
-                    "View profile",
-                    h('svg', { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M9 6l6 6-6 6" }))),
-                  h('button', { onClick: v.it?.share }, 
-                    h('svg', { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
-                      h('path', { d: "M12 15V4M8 7.500L12 3.500l4 4M5 12.500V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6.500" })),
-                    $(v.it?.shareT)),
-                  h('small', null, $(v.it?.since))) : null,
-              v.it?.price ? h('p', { class: "pr lm-num" }, $(v.it?.price), h('span', null, $(v.it?.per))) : null,
+              h('div', { class: "hd" }, 
+                v.it?.links ? h('button', { class: "pf", "aria-label": v.it?.profL, onClick: v.it?.prof }, 
+                    h('i', { class: "lm-av big " + $(v.it?.avc) }, $(v.it?.av), v.it?.im ? h('img', { src: v.it?.im, alt: "" }) : null),
+                    h('span', { class: "tx" }, 
+                      h('h2', null, $(v.it?.t)),
+                      h('p', null, $(v.it?.kind)),
+                      h('em', null, 
+                        "View profile",
+                        h('svg', { width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.4", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M9 6l6 6-6 6" }))))) : null,
+                v.it?.plain ? h('div', { class: "pf" }, 
+                    v.it?.av ? h('i', { class: "lm-av big " + $(v.it?.avc) }, $(v.it?.av), v.it?.im ? h('img', { src: v.it?.im, alt: "" }) : null) : null,
+                    h('span', { class: "tx" }, h('h2', { class: "lm-num" }, $(v.it?.t)), h('p', null, $(v.it?.kind)))) : null,
+                v.it?.links ? h('button', { class: "sh", "aria-label": v.it?.shareT, title: v.it?.shareT, onClick: v.it?.share }, 
+                    h('svg', { width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                      h('path', { d: "M12 15V4M8 7.500L12 3.500l4 4M5 12.500V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6.500" }))) : null),
+              v.it?.says ? h('div', { class: "wt " + $(v.it?.sz) }, 
+                  h('h3', null, $(v.it?.saysT)),
+                  h('p', { class: "sy " + $(v.it?.open) }, $(v.it?.says)),
+                  v.it?.long ? h('button', { class: "mr", onClick: v.it?.more }, $(v.it?.moreT)) : null) : null,
               h('div', { class: "lo" }, 
-                h('span', { class: "ic" }, 
-                  h('svg', { width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
-                    h('path', { d: "M12 21s7-6.200 7-11.500a7 7 0 0 0-14 0C5 14.800 12 21 12 21z" }),
-                    h('circle', { cx: "12", cy: "9.500", r: "2.300" }))),
+                h('div', { class: "hm-l lo-d", ref: v.it?.draw, "aria-hidden": "true" }),
                 h('div', null, h('b', null, $(v.it?.loc)), h('small', null, $(v.it?.locS)))),
-              v.it?.ring ? h('svg', { class: "lm-lot", viewBox: "0 0 100 100", role: "img", "aria-label": "Outline of the lot" }, h('path', { d: v.it?.ring })) : null,
-              h('div', { class: "tl" }, 
-                (v.it?.tiles || []).map((d, i) => h(F, { key: d.key ?? i }, h('div', null, h('small', null, $(d.k)), h('b', { class: "lm-num" }, $(d.v)), d.s ? h('span', null, $(d.s)) : null)))),
-              v.it?.says ? h(F, null, h('h3', null, $(v.it?.saysT)), h('p', { class: "sy " + $(v.it?.open) }, $(v.it?.says)), v.it?.long ? h('button', { class: "mr", onClick: v.it?.more }, $(v.it?.moreT)) : null) : null,
-              (v.it?.sets || []).map((g, i) => h(F, { key: g.key ?? i }, h('h3', null, $(g.t)), h('div', { class: "ch " + $(g.c) }, 
+              h('div', { class: "nu" }, 
+                (v.it?.tiles || []).map((d, i) => h(F, { key: d.key ?? i }, h('div', null, 
+                    h('b', { class: "lm-num" }, $(d.v), d.s ? h('i', null, $(d.s)) : null),
+                    h('small', null, $(d.k)))))),
+              (v.it?.sets || []).map((g, i) => h(F, { key: g.key ?? i }, h('h3', { class: "h" }, $(g.t)), h('div', { class: "ch " + $(g.c) }, 
                   (g.l || []).map((c, i) => h(F, { key: c.key ?? i }, c.on ? h('button', { onClick: c.on }, $(c.t)) : null, c.p ? h('span', null, $(c.t)) : null))))),
               v.it?.mask ? h('button', { class: "tel", onClick: v.it?.pro }, 
                   h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
@@ -2162,6 +2295,16 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
                     h('path', { d: "M8 10.500V8a4 4 0 0 1 8 0v2.500" })),
                   h('b', null, $(v.it?.mask)),
                   h('span', null, "Unlock with Pro")) : null,
+              v.it?.near ? h(F, null, h('h3', { class: "h" }, $(v.it?.nearT)), h('div', { class: "nr" }, 
+                  (v.it?.nearL || []).map((r, i) => h(F, { key: r.key ?? i }, h('button', { class: "lm-row " + $(r.avc), onClick: r.on, onMouseEnter: r.enter, onMouseLeave: r.leave }, 
+                      r.av ? h('i', { class: "lm-av " + $(r.avc) }, 
+                          $(r.av),
+                          r.im ? h('img', { src: r.im, alt: "", loading: "lazy" }) : null) : null,
+                      h('strong', null, $(r.t)),
+                      h('em', null, $(r.r)),
+                      h('span', null, $(r.s)),
+                      h('span', null, $(r.u))))))) : null,
+              v.it?.since ? h('p', { class: "si" }, $(v.it?.since)) : null,
               h('div', { class: "lm-acts" }, 
                 h('button', { class: "lm-btn lm-red", onClick: v.it?.a1 }, 
                   v.it?.a1p ? h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
@@ -2173,16 +2316,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
                     v.it?.a2m ? h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
                         h('path', { d: "M20.500 11.500a8 8 0 0 1-11.700 7.100L4 20l1.400-4.500A8 8 0 1 1 20.500 11.500z" })) : null,
                     $(v.it?.a2T)) : null,
-                v.it?.a2h ? h('a', { class: "lm-btn lm-ghost", href: v.it?.a2h, target: "_blank", rel: "noopener" }, $(v.it?.a2T)) : null),
-              v.it?.near ? h(F, null, h('h3', { style: "margin-top: 26px; font-size: 17px; line-height: 1.3; font-weight: 600; font-stretch: 103%; letter-spacing: -.01em" }, $(v.it?.nearT)), h('div', { style: "margin: 8px -22px 0; border-top: 1px solid #222428" }, 
-                  (v.it?.nearL || []).map((r, i) => h(F, { key: r.key ?? i }, h('button', { class: "lm-row " + $(r.avc), onClick: r.on, onMouseEnter: r.enter, onMouseLeave: r.leave }, 
-                      r.av ? h('i', { class: "lm-av " + $(r.avc) }, 
-                          $(r.av),
-                          r.im ? h('img', { src: r.im, alt: "", loading: "lazy" }) : null) : null,
-                      h('strong', null, $(r.t)),
-                      h('em', null, $(r.r)),
-                      h('span', null, $(r.s)),
-                      h('span', null, $(r.u))))))) : null) : null) : null,
+                v.it?.a2h ? h('a', { class: "lm-btn lm-ghost", href: v.it?.a2h, target: "_blank", rel: "noopener" }, $(v.it?.a2T)) : null)) : null) : null,
       v.showKey ? h(F, null, h('div', { class: "lm-test lm-float", style: "right: auto; padding: 0 9px 0 8px" }, 
           h('button', { class: "lm-tog", "aria-pressed": v.L?.b, onClick: v.togB }, h('i', { class: "lm-g b" }), "Buy boxes"),
           h('button', { class: "lm-tog", "aria-pressed": v.L?.w, onClick: v.togW }, h('i', { class: "lm-g w" }), "Wholesalers"),
@@ -2202,7 +2336,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
                   h('span', null, h('b', null, "A deal"), h('small', null, "A lot for every buyer to see"))),
                 h('button', { onClick: v.addArea }, 
                   h('i', { class: "lm-g w" }),
-                  h('span', null, h('b', null, "Where you wholesale"), h('small', null, "Areas you’re marketing now")))) : null)), v.showFab ? h('div', { class: "lm-add lm-fab " + $(v.sheet) }, 
+                  h('span', null, h('b', null, "Where you wholesale"), h('small', null, "Areas you’re marketing now")))) : null)), v.showFab ? h('div', { class: "lm-add lm-fab " + $(v.sheet) + " " + $(v.addC) }, 
             h('button', { class: "lm-btn sm lm-glass", "aria-haspopup": "true", "aria-expanded": v.addOn, onClick: v.togAdd }, 
               h('svg', { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", "aria-hidden": "true" }, h('path', { d: "M12 5v14M5 12h14" })),
               "Post"),
@@ -2233,18 +2367,18 @@ return Component;
 /* ---------- Main ---------- */
 LM.C.Main = (() => {
 class Component extends DCLogic {
-  state = { role: 'buyer', sw: '', view: 'home', go: null, menu: false, sell: false, bar: false, year: true, cut: 8000, acct: 0, ui: 0, pick: (() => { try { return /[?&]probar=todo\b/.test(location.search); } catch (e) { return false; } })(), geo: (typeof window !== 'undefined' && window.LM && window.LM.geo) || null };
+  state = { role: 'buyer', sw: '', plan: 'b', how: '', view: 'home', go: null, menu: false, sell: false, bar: false, year: true, cut: 8000, acct: 0, ui: 0, pick: (() => { try { return /[?&]probar=todo\b/.test(location.search); } catch (e) { return false; } })(), geo: (typeof window !== 'undefined' && window.LM && window.LM.geo) || null };
   componentDidMount() { this.alive = true; this.scr = () => { const b = scrollY > innerHeight * .72; if (b !== this.state.bar) this.setState({ bar: b }); }; addEventListener('scroll', this.scr, { passive: true }); this.hv = 'home'; addEventListener('popstate', () => { window.LM.pop(); const h = history.state; if (this.state.view === 'explore' && !(h && (h.map || h.fx))) this.setState({ view: 'home' }); }); addEventListener('click', (e) => { if (this.state.sell && !(e.target.closest && e.target.closest('.lm-drop, .lm-bottom, .lm-dropm'))) this.setState({ sell: false }); }); addEventListener('keydown', (e) => { if (e.key === 'Escape' && (this.state.sell || this.state.menu)) this.setState({ sell: false, menu: false }); }); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) [['s', 1700], [null, 3600]].forEach(([k, t]) => setTimeout(() => { if (this.alive && !document.documentElement.classList.contains('lm-film') && !(window.LM.map && window.LM.map.film)) this.peek(k); }, t)); if (window.LM.acct) window.LM.acct.on(() => this.alive && this.setState({ acct: this.state.acct + 1 })); }
   /* which of the three sides: b buying, s selling, w wholesaling */
   sd() { return this.state.role !== 'wholesaler' ? 'b' : 's'; }
   /* shows another word for a moment without changing the page */
-  peek(k) { if (k && (this.state.sw || this.sd() !== 'b')) return; if (k === (this.pk || null)) return; this.pk = k || null; const v = k || this.sd(); document.querySelectorAll('.lm-h1.tri').forEach((e) => { for (const c of 'bs') e.classList.toggle(c, c === v); }); document.querySelectorAll('[data-s]').forEach((e) => e.classList.toggle('on', e.dataset.s === v)); const m = window.LM.map; if (m && m.tune && !m.film) m.tune(); }
+  peek(k) { if (k && (this.state.sw || this.sd() !== 'b')) return; if (k === (this.pk || null)) return; this.pk = k || null; const v = k || this.sd(); document.querySelectorAll('.lm-h1.tri').forEach((e) => { for (const c of 'bs') e.classList.toggle(c, c === v); }); document.querySelectorAll('[data-s]').forEach((e) => e.classList.toggle('on', e.dataset.s === v)); if (this.hero) this.hero.dataset.w = v; const m = window.LM.map; if (m && m.tune && !m.film) m.tune(); }
   find() { this.setState({ view: 'explore' }); this.up(); }
   /* opens one thing that was just posted */
   show(k, id) { const g = window.LM.geo, l = { b: g.boxes, d: g.deals, w: g.areas }[k] || [], i = l.findIndex((q) => (k === 'w' ? q.owner : q.id) === id); this.setState({ view: 'explore', geo: g }); this.up(); const m = window.LM.map; m.setView('explore', false, i >= 0); if (i >= 0) m.select(k, i); }
   componentWillUnmount() { this.alive = false; }
   data(g) { this.setState({ geo: g }); }
-  componentDidUpdate(prev) { const wd = this.sd(); if (this.rw !== wd) { this.rw = wd; this.pk = null; const m = window.LM.map; if (m && m.tune) m.tune(); } const v = this.state.view, h = history.state; if (this.hv !== v) { this.hv = v; if (v === 'explore' && !(h && h.map)) window.LM.push({ map: 1 }); else if (v === 'home' && h && h.map) window.LM.back(); } if (prev && prev.role !== this.props.role && this.props.role) this.setState({ role: this.props.role }); }
+  componentDidUpdate(prev) { const wd = this.sd(); if (this.rw !== wd) { this.rw = wd; this.pk = null; const m = window.LM.map; if (m && m.tune) m.tune(); } const v = this.state.view, h = history.state; if (this.hv !== v) { this.hv = v; document.documentElement.classList.toggle('lm-ex', v === 'explore'); if (v === 'explore' && !(h && h.map)) window.LM.push({ map: 1 }); else if (v === 'home' && h && h.map) window.LM.back(); } if (prev && prev.role !== this.props.role && this.props.role) this.setState({ role: this.props.role }); }
   /* one drawing per place, made once */
   tl(key, make) { const t = this.tls = this.tls || {}; return t[key] || (t[key] = (el) => { if (el) { if (el.__k !== key) { el.__k = key; el.__t = 0; el.classList.remove('in'); el.textContent = ''; } window.LM.tile(el, make); } }); }
   fits(b, a, p) { return (b.a == null || a >= b.a) && (b.b == null || a <= b.b) && (b.$ == null || (b.u === 'a' ? p / a <= b.$ : p <= b.$)); }
@@ -2289,25 +2423,25 @@ class Component extends DCLogic {
   }
   renderVals() {
     const s = this.state, g = s.geo, A = window.LM.acct, me = A && A.me;
-    const sd = this.sd(), role = (k) => () => { this.pk = null; this.setState({ role: k === 'b' ? 'buyer' : 'wholesaler', sw: 'in' }); }, view = (v) => () => { this.setState({ view: v }); this.up(); }, home = s.view === 'home', deal = (c) => (e) => { e.preventDefault(); this.setState({ go: { deal: c } }); this.up(); };
+    const sd = this.sd(), hw = s.how || sd, role = (k) => () => { this.pk = null; this.setState({ role: k === 'b' ? 'buyer' : 'wholesaler', sw: 'in' }); }, view = (v) => () => { this.setState({ view: v }); this.up(); }, home = s.view === 'home', deal = (c) => (e) => { e.preventDefault(); this.setState({ go: { deal: c } }); this.up(); };
     const m = {}; if (g) g.boxes.forEach((b) => { m[b.s] = (m[b.s] || 0) + 1; }); const nm = (a) => g.states.find((q) => q.a === a).n, order = Object.keys(m).sort((x, y) => m[y] - m[x] || (nm(x) < nm(y) ? -1 : 1));
     const n = (a, p) => g ? g.boxes.filter((b) => this.fits(b, a, p)).length : '…', rest = order.slice(6).map(nm), go = (f) => () => { this.setState({ menu: false, sell: false }); f(); }, F = window.LM.flow;
     return {
       again: (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'instant' }); if (window.LM && window.LM.map && window.LM.map.replay) window.LM.map.replay(); },
-      live: { b: g ? g.boxes.length : 52, w: g && g.people || 24, d: g ? g.deals.length : 12 }, yes: true, heroRef: (el) => { this.hero = el; }, view: s.view, role: s.role, go: s.go, viewChange: (v) => this.setState({ view: v }),
-      is: { buyer: s.role === 'buyer', wholesaler: s.role === 'wholesaler', realtor: s.role === 'realtor' }, pick: s.pick && home, picks: window.LM.ui ? window.LM.ui.list(() => this.setState({ ui: s.ui + 1 })) : [], buySide: s.role !== 'wholesaler', sellSide: sd === 's', sb: sd === 'b' ? 'on' : '', ss: sd === 's' ? 'on' : '', fl: sd, flip: role(sd === 'b' ? 's' : 'b'), flipL: sd === 'b' ? 'buying. Change to selling' : 'selling. Change to buying', asBuyer: role('b'), asWholesaler: role('s'), planK: sd === 'b' ? 'b' : 'w', planGo: role(sd === 'b' ? 's' : 'b'), planL: sd === 'b' ? 'buying. Change to selling' : 'selling. Change to buying',
+      meC: me ? 'me' : '', live: { b: g ? g.boxes.length : 52, w: g && g.people || 24, d: g ? g.deals.length : 12 }, yes: true, heroRef: (el) => { this.hero = el; }, view: s.view, role: s.role, go: s.go, viewChange: (v) => this.setState({ view: v }),
+      is: { buyer: s.role === 'buyer', wholesaler: s.role === 'wholesaler', realtor: s.role === 'realtor' }, pick: s.pick && home, picks: window.LM.ui ? window.LM.ui.list(() => this.setState({ ui: s.ui + 1 })) : [], buySide: s.role !== 'wholesaler', sellSide: sd === 's', sb: sd === 'b' ? 'on' : '', ss: sd === 's' ? 'on' : '', fl: sd, flip: role(sd === 'b' ? 's' : 'b'), flipL: sd === 'b' ? 'buying. Change to selling' : 'selling. Change to buying', howB: hw === 'b', howS: hw !== 'b', howBuy: () => this.setState({ how: 'b' }), howSell: () => this.setState({ how: 's' }), planK: s.plan, planB: s.plan === 'b', planW: s.plan === 'w', planGo: () => this.setState({ plan: s.plan === 'b' ? 'w' : 'b' }), planL: s.plan === 'b' ? 'buying. Change to wholesaling' : 'wholesaling. Change to buying',
       copyO: home ? 1 : 0, copyV: home ? 'visible' : 'hidden', copyT: home ? 'none' : 'translateX(-40px)', copyD: home ? '0s' : '.4s',
       post: go(() => F.buy()), sendDeal: go(() => F.send()), postDeal: go(() => F.deal()), sellMine: go(() => F.deal({ own: 1 })), worth: go(() => window.LM.worth.open()), postMap: go(() => F.turf()), whIn: (e) => { if (e.pointerType !== 'touch' && window.LM.map) window.LM.map.turf(true); }, whOut: () => window.LM.map && window.LM.map.turf(false), login: go(() => A.need({ mode: 'login' })), inbox: go(() => window.LM.hub.open('inbox')), bell: go(() => window.LM.hub.open('alerts')), mine: go(() => window.LM.hub.open('home')), feed: go(() => window.LM.feed.open()), out: !me, me: me ? { on: true, n: A.unread ? (A.unread > 9 ? '9+' : A.unread) : '', lab: A.unread ? 'Inbox, ' + A.unread + ' new' : 'Inbox', b: A.bell ? (A.bell > 9 ? '9+' : A.bell) : '', lab2: A.bell ? 'Notifications, ' + A.bell + ' new' : 'Notifications', bT: A.bell ? A.bell + ' new' : '', f: A.first(), i: window.LM.initials(A.name()), im: A.img(), c: A.lim().pro ? 'pro' : A.prof.role === 'wholesaler' ? 'wh' : 'free' } : { on: false, n: '', lab: '', b: '', bT: '', lab2: '', f: '', i: '', im: '', c: '' }, sell: s.sell, toggleSell: (e) => { e.stopPropagation(); this.setState({ sell: !s.sell, menu: false }); }, closeSell: () => this.setState({ sell: false }), menu: s.menu, toggleMenu: () => this.setState({ menu: !s.menu, sell: false }), closeMenu: () => this.setState({ menu: false }), barOn: s.bar && home ? 'on' : '', explore: view('explore'), ...this.people(), allDeals: view('explore'), seeDeals: () => { view('explore')(); window.LM.map.setView('explore', false); window.LM.map.setState({ tab: 'd', sheet: 1 }); }, seeAreas: () => { view('explore')(); window.LM.map.setView('explore', false); window.LM.map.setState({ tab: 'w', sheet: 1 }); },
       statesN: order.length || 13, plates: g ? order.slice(0, 6).map((a) => this.plate(a)) : [], more: rest.length ? rest.slice(0, -1).join(', ') + ' and ' + rest[rest.length - 1] : 'seven more states',
       side: sd === 'b' ? 'b' : 's', lots: this.lots(), ...this.land(), whs: s.role === 'wholesaler' ? [] : this.whs(), meetW: s.role !== 'wholesaler' && !!(g && g.live),
-      yearly: s.year, monthly: !s.year, setYear: () => this.setState({ year: true }), setMonth: () => this.setState({ year: false }), onCalc: (e) => this.setState({ cut: +e.target.value }), calc: this.calc(s.cut, s.year), pr: this.plan(s.role === 'wholesaler', s.year, F, go)
+      yearly: s.year, monthly: !s.year, setYear: () => this.setState({ year: true }), setMonth: () => this.setState({ year: false }), onCalc: (e) => this.setState({ cut: +e.target.value }), calc: this.calc(s.cut, s.year), pr: this.plan(s.plan === 'w', s.year, F, go)
     };
   }
 }
 Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color: #FBFBFC; overflow: clip" }, 
       h('div', { class: "lm-bg", "aria-hidden": "true" }, h('i', null), h('i', null), h('i', null)),
-      h('header', { class: "lm-navbar", style: "position: sticky; top: 0; z-index: 20; height: 76px" }, 
-        h('div', { class: "lm-wrap", style: "max-width: 1440px; height: 100%; margin: 0 auto; padding: 0 56px; display: flex; align-items: center; gap: 44px" }, 
+      h('header', { class: "lm-navbar " + $(v.meC), style: "position: sticky; top: 0; z-index: 20; height: 76px" }, 
+        h('div', { class: "lm-wrap", style: "max-width: 2400px; height: 100%; margin: 0 auto; padding: 0 56px; display: flex; align-items: center; gap: 44px" }, 
           h('a', { href: "#top", "aria-label": "LandMatch USA home", onClick: v.again, style: "text-decoration: none; color: #FBFBFC" }, 
             h('span', { class: "lm-logo" }, 
               h('svg', { class: "lm-mark", width: "29", height: "39", viewBox: "79 129 228 312", "aria-hidden": "true" }, 
@@ -2396,10 +2530,10 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
             h('a', { href: "#questions" }, "Help"),
             v.out ? h('button', { class: "lm-btn lm-ghost", onClick: v.login }, "Log in or create an account") : null,
             v.me?.on ? h(F, null, h('button', { onClick: v.bell }, "Notifications", h('span', null, $(v.me?.bT))), h('button', { class: "lm-btn lm-ghost", onClick: v.mine }, "My LandMatch")) : null) : null),
-      h('section', { id: "top", ref: v.heroRef, class: "lm-hero", "data-view": v.view, "aria-label": "LandMatch map", style: "position: relative; height: clamp(640px, 100vh, 836px); margin-top: -77px" }, 
+      h('section', { id: "top", ref: v.heroRef, class: "lm-hero", "data-view": v.view, "data-w": v.fl, "aria-label": "LandMatch map", style: "position: relative; height: clamp(640px, 100vh, 836px); margin-top: -77px" }, 
         h('div', { class: "lm-heromap", style: "position: absolute; inset: 0" }, 
           h(LM.C.LandMap, { chrome: "none", view: v.view, audience: v.role, go: v.go, viewChange: v.viewChange })),
-        h('div', { class: "lm-herocopy", style: "position: absolute; left: max(56px, calc(50% - 664px)); bottom: 146px; width: 530px; opacity: " + $(v.copyO) + "; visibility: " + $(v.copyV) + "; transform: " + $(v.copyT) + "; transition: opacity .4s ease, transform .6s cubic-bezier(.22,.8,.2,1), visibility 0s linear " + $(v.copyD) }, 
+        h('div', { class: "lm-herocopy", style: "position: absolute; left: 56px; bottom: 146px; width: 530px; opacity: " + $(v.copyO) + "; visibility: " + $(v.copyV) + "; transform: " + $(v.copyT) + "; transition: opacity .4s ease, transform .6s cubic-bezier(.22,.8,.2,1), visibility 0s linear " + $(v.copyD) }, 
           h('h1', { class: "lm-h1 tri " + $(v.fl) }, 
             h('span', { class: "ln" }, 
               h('span', { style: "--i: 0" }, 
@@ -2463,7 +2597,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                   "Post where you wholesale")))))),
       h('div', { class: "hm-flow " + $(v.side) }, 
         h('section', { id: "buyers", class: "lm-sec lm-buyers" }, 
-          h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+          h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
             h('div', { class: "lm-headrow", style: "display: flex; justify-content: space-between; align-items: flex-end; gap: 40px" }, 
               h('div', null, 
                 h('h2', { class: "lm-h2" }, "Meet the buyers."),
@@ -2482,7 +2616,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                       h('svg', { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
                         h('path', { d: "M20.500 11.500a8 8 0 0 1-11.700 7.100L4 20l1.400-4.500A8 8 0 1 1 20.500 11.500z" })))))))))),
         v.meetW ? h('section', { id: "wholesalers", class: "lm-sec" }, 
-            h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+            h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
               h('div', { class: "lm-headrow", style: "display: flex; justify-content: space-between; align-items: flex-end; gap: 40px" }, 
                 h('div', null, 
                   h('h2', { class: "lm-h2" }, "Meet the wholesalers."),
@@ -2502,7 +2636,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                           h('circle', { cx: "12", cy: "8.200", r: "4" }),
                           h('path', { d: "M4.500 20.500c1-4 4-6 7.500-6s6.500 2 7.500 6" })))))))))) : null,
         h('section', { id: "sell", class: "lm-sec lm-sell" }, 
-          h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+          h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
             h('h2', { class: "lm-h2" }, "Selling land? Start here."),
             h('p', { class: "lm-sub2" }, 
               "Three ways to put a lot in front of the buyers on this map. All free to start."),
@@ -2533,7 +2667,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                   "Mark where your mail, calls and ads are running. Buyers who want land there come to you."),
                 h('button', { class: "lm-btn lm-wh", onClick: v.postMap }, "Post where you wholesale"))))),
         h('section', { id: "demand", class: "lm-sec hm-dem" }, 
-          h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+          h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
             h('div', { class: "lm-headrow", style: "display: flex; justify-content: space-between; align-items: flex-end; gap: 40px" }, 
               h('div', null, 
                 h('h2', { class: "lm-h2" }, "Where buyers are looking."),
@@ -2546,22 +2680,22 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                   h('span', { class: "lb" }, h('b', null, $(p.n)), h('em', null, $($(p.c) + $(p.w)))))))),
             h('p', { class: "hm-more" }, $("Buyers are also active in " + $(v.more) + ".")))),
         h('section', { id: "how", class: "lm-sec", style: "padding-top: 144px; scroll-margin-top: 20px" }, 
-          h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+          h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
             h('div', { class: "lm-headrow", style: "display: flex; justify-content: space-between; align-items: flex-end; gap: 40px" }, 
               h('h2', { class: "lm-h2" }, "From one pin to a signed deal."),
-              h('div', { class: "lm-seg", role: "group", "aria-label": "Show the steps for", style: "flex: none; background: #0C0D0E" }, 
-                h('button', { "aria-pressed": v.buySide, onClick: v.asBuyer }, "For buyers"),
-                h('button', { "aria-pressed": v.is?.wholesaler, onClick: v.asWholesaler }, "For wholesalers"))),
+              h('div', { class: "lm-seg", role: "group", "aria-label": "Show the steps for", style: "flex: none; background: #0F141E" }, 
+                h('button', { "aria-pressed": v.howB, onClick: v.howBuy }, "For buyers"),
+                h('button', { "aria-pressed": v.howS, onClick: v.howSell }, "For wholesalers"))),
             h('div', { class: "hm-steps" }, 
               h('article', null, 
                 h('div', { class: "hm-s1" }, 
                   h('span', { class: "hm-l", ref: v.step1 }),
                   h('div', null, h('b', null, "Madison County, FL"), h('small', null, "1–5 acres, up to $20,000, cash"))),
-                v.buySide ? h('div', { class: "lm-fade" }, 
+                v.howB ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "1. Post your box"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
                       "Drop a pin, write what you buy in your own words, and publish. Three short steps.")) : null,
-                v.is?.wholesaler ? h('div', { class: "lm-fade" }, 
+                v.howS ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "1. Check who’s buying"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
                       "Open any county and read the boxes: size, price and must-haves. Before you lock up the contract.")) : null),
@@ -2572,43 +2706,43 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                       h('span', { style: "font-size: 26px; line-height: 1.1; font-weight: 600; font-stretch: 105%; letter-spacing: -.028em" }, "$14,500"),
                       h('span', { class: "lm-tag", style: "background: #0E2B2B; color: #6EE7B7" }, "Fits your box")),
                     h('div', { style: "margin-top: 5px; font-size: 15.5px; color: #E0E3E5" }, "3.2 acres in Madison County, FL"),
-                    h('div', { style: "margin-top: 14px; border-top: 1px solid #222428" }, 
-                      h('div', { style: "display: flex; align-items: center; justify-content: space-between; min-height: 42px; border-bottom: 1px solid #222428; font-size: 15px" }, 
+                    h('div', { style: "margin-top: 14px; border-top: 1px solid #262F40" }, 
+                      h('div', { style: "display: flex; align-items: center; justify-content: space-between; min-height: 42px; border-bottom: 1px solid #262F40; font-size: 15px" }, 
                         h('span', { style: "color: #B5B8BD" }, "In your county"),
                         h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "#10B981", "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round", role: "img", "aria-label": "Yes" }, h('path', { d: "M5 12.500l4.500 4.500L19 7.500" }))),
-                      h('div', { style: "display: flex; align-items: center; justify-content: space-between; min-height: 42px; border-bottom: 1px solid #222428; font-size: 15px" }, 
+                      h('div', { style: "display: flex; align-items: center; justify-content: space-between; min-height: 42px; border-bottom: 1px solid #262F40; font-size: 15px" }, 
                         h('span', { style: "color: #B5B8BD" }, "Between 1 and 5 acres"),
                         h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "#10B981", "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round", role: "img", "aria-label": "Yes" }, h('path', { d: "M5 12.500l4.500 4.500L19 7.500" }))),
                       h('div', { style: "display: flex; align-items: center; justify-content: space-between; min-height: 42px; font-size: 15px" }, 
                         h('span', { style: "color: #B5B8BD" }, "Under $20,000"),
                         h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "#10B981", "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round", role: "img", "aria-label": "Yes" }, h('path', { d: "M5 12.500l4.500 4.500L19 7.500" })))))),
-                v.buySide ? h('div', { class: "lm-fade" }, 
+                v.howB ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "2. Get only what fits"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
                       "Each new deal is checked against your county, acreage and price. If it fits, you hear about it.")) : null,
-                v.is?.wholesaler ? h('div', { class: "lm-fade" }, 
+                v.howS ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "2. Send it where it fits"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
                       "Add the lot once. See which buyers want it, choose who gets it, and set your terms.")) : null),
               h('article', null, 
                 h('div', { class: "hm-s2 c" }, 
-                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0C0D0E; border: 1px solid #222428; border-radius: 13px 13px 13px 4px" }, "Got 3.2 acres in 32340 under contract at $14.5k."),
-                  h('p', { style: "align-self: flex-end; max-width: 94%; padding: 12px 16px; background: #27292D; color: #FFFFFF; border-radius: 13px 13px 4px 13px" }, "Send the APN. I can close in 14 days."),
-                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0C0D0E; border: 1px solid #222428; border-radius: 13px 13px 13px 4px" }, "Sent. The assignment is signed."),
+                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0F141E; border: 1px solid #262F40; border-radius: 13px 13px 13px 4px" }, "Got 3.2 acres in 32340 under contract at $14.5k."),
+                  h('p', { style: "align-self: flex-end; max-width: 94%; padding: 12px 16px; background: #2B3447; color: #FFFFFF; border-radius: 13px 13px 4px 13px" }, "Send the APN. I can close in 14 days."),
+                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0F141E; border: 1px solid #262F40; border-radius: 13px 13px 13px 4px" }, "Sent. The assignment is signed."),
                   h('div', { style: "display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; margin-top: 6px" }, 
                     h('span', { class: "lm-btn sm lm-ghost", style: "padding: 0 15px" }, "Call"),
                     h('span', { class: "lm-btn sm lm-ghost", style: "padding: 0 15px" }, "Text"),
                     h('span', { class: "lm-btn sm lm-red" }, "Accept and sign"))),
-                v.buySide ? h('div', { class: "lm-fade" }, 
+                v.howB ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "3. Close it direct"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
                       "Talk to the wholesaler yourself. The assignment arrives signed, so you accept, counter or pass.")) : null,
-                v.is?.wholesaler ? h('div', { class: "lm-fade" }, 
+                v.howS ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "3. Close it direct"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
                       "Chat, call or text the buyer yourself. No middlemen and no extra fees from us.")) : null)))),
         h('section', { id: "deals", class: "lm-sec", style: "padding-top: 144px; scroll-margin-top: 20px" }, 
-          h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+          h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
             h('div', { class: "lm-headrow", style: "display: flex; justify-content: space-between; align-items: flex-end; gap: 40px" }, 
               h('h2', { class: "lm-h2" }, "Off-market, live today."),
               h('button', { class: "lm-btn lm-glass", style: "flex: none", onClick: v.seeDeals }, "See them all on the map")),
@@ -2619,7 +2753,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                   h('span', { class: "at" }, $(l.t)),
                   h('span', { class: "ft" }, h('i', null), $(l.f))))))))),
       h('section', { id: "pricing", class: "lm-sec lm-price " + $(v.pr?.c) }, 
-        h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+        h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
           h('div', { class: "pr-top" }, 
             h('h2', { class: "lm-h2" }, "One good deal pays for years of Pro."),
             h('div', { class: "pr-sw" }, 
@@ -2657,7 +2791,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                   (v.pr?.l || []).map((f, i) => h(F, { key: f.key ?? i }, h('li', null, 
                       h('svg', { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "3", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12.500l4.500 4.500L19 7.500" })),
                       h('span', null, $(f.t))))))),
-              v.buySide ? h('div', { class: "r", "aria-hidden": "true" }, 
+              v.planB ? h('div', { class: "r", "aria-hidden": "true" }, 
                   h('div', { class: "ph" }, 
                     h('div', { class: "bz" }, 
                       h('i', { class: "lm-g b" }),
@@ -2669,7 +2803,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                     h('span', { class: "z" }, h('i', { class: "lm-g b f" }), h('b', null, "Free members"), "24 hours later")),
                   h('p', null, 
                     "You see it, call and lock it up while everyone else is still waiting.")) : null,
-              v.is?.wholesaler ? h('div', { class: "r", "aria-hidden": "true" }, 
+              v.planW ? h('div', { class: "r", "aria-hidden": "true" }, 
                   h('div', { class: "ph" }, 
                     h('div', { class: "bz by" }, 
                       h('i', { class: "lm-av pro" }, "LB"),
@@ -2702,7 +2836,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
           h('p', { class: "pr-fine two" }, 
             "Pay by card, Apple Pay, Google Pay or PayPal. Cancel anytime. Your plan switches on in about a minute."))),
       h('section', { id: "questions", class: "lm-sec", style: "padding-top: 144px; scroll-margin-top: 20px" }, 
-        h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+        h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
           h('div', { class: "lm-split", style: "display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 80px; align-items: start" }, 
             h('div', null, 
               h('h2', { class: "lm-h2" }, "Questions, answered."),
@@ -2742,7 +2876,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                   "By card, Apple Pay, Google Pay or PayPal. You need a free account first, so we know which profile to upgrade.")))))),
       h('section', { class: "hm-end" }, 
         h('div', { class: "sky", "aria-hidden": "true" }),
-        h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
+        h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
           v.buySide ? h('div', { class: "tx" }, 
               h('h2', { class: "lm-h2" }, "Your piece of the map is waiting."),
               h('p', null, 
@@ -2770,7 +2904,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                 h('button', { onClick: v.worth }, "What’s your land worth?"))) : null,
           h('button', { class: "vis", "aria-label": v.endL, onClick: v.endGo }, h('span', { class: "hm-l", ref: v.endT })))),
       h('footer', { class: "hm-foot" }, 
-        h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 72px 56px 40px" }, 
+        h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 72px 56px 40px" }, 
           h('div', { class: "lm-foot", style: "display: grid; grid-template-columns: 2.2fr repeat(4, minmax(0, 1fr)); gap: 40px 32px" }, 
             h('div', null, 
               h('span', { class: "lm-logo" }, 
@@ -2815,7 +2949,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
               h('a', { class: "lm-nav", href: "/terms", style: "line-height: 30px" }, "Terms"),
               h('a', { class: "lm-nav", href: "/privacy", style: "line-height: 30px" }, "Privacy"),
               h('a', { class: "lm-nav", href: "https://www.instagram.com/landmatch_usa/", target: "_blank", rel: "noopener", style: "line-height: 30px" }, "Instagram"))),
-          h('p', { style: "margin-top: 56px; padding-top: 22px; border-top: 1px solid #222428; font-size: 14.5px; color: #B5B8BD" }, "© 2026 LandMatch USA"))),
+          h('p', { style: "margin-top: 56px; padding-top: 22px; border-top: 1px solid #262F40; font-size: 14.5px; color: #B5B8BD" }, "© 2026 LandMatch USA"))),
       h('div', { class: "lm-bottom " + $(v.barOn) }, 
         v.buySide ? h(F, null, h('button', { class: "lm-btn lm-glass", onClick: v.toggleSell }, "Sell land"), h('button', { class: "lm-btn lm-red", onClick: v.post }, "Post your buy box")) : null,
         v.sellSide ? h(F, null, h('button', { class: "lm-btn lm-glass", onClick: v.toggleSell }, "More ways"), h('button', { class: "lm-btn lm-green", onClick: v.postDeal }, "Post a deal")) : null),
