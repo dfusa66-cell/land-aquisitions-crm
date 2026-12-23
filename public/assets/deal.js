@@ -22,7 +22,7 @@ LM.tilesOf = (o) => [['APN', o.apn], ['Zoning', o.zoning], ['Closing', o.close],
 
 /* the lot from above, a few lots wide, with the pin in the middle (USGS imagery) */
 LM.aerial = (at, acres, w = 760, h = 430) => { const [x, y] = at, m = Math.min(5200, Math.max(560, 5 * Math.sqrt((+acres || 2) * 4047))), dx = m / (222640 * Math.cos(y * Math.PI / 180)), dy = m * h / w / 221800; return 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox=' + [x - dx, y - dy, x + dx, y + dy].map((v) => v.toFixed(5)).join(',') + `&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`; };
-LM.pin = '<svg class="dl-pin" viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#040505"/><circle cx="15" cy="15" r="13" fill="#fff"/><circle cx="15" cy="15" r="10" fill="#12B981"/><circle cx="15" cy="15" r="3" fill="#fff"/></svg>';
+LM.pin = '<u class="dl-pin" aria-hidden="true"></u>';
 
 /* o: price, acres, place, photos, at, tiles, tags, text, label. x.foot goes at the end */
 LM.dealCard = (o, x = {}) => {
@@ -33,8 +33,8 @@ LM.dealCard = (o, x = {}) => {
 /* The map's look: navy relief from afar, real streets up close. */
 (() => {
 const LM = window.LM = window.LM || {}, z = (...a) => ['interpolate', ['linear'], ['zoom'], ...a], e = (...a) => ['interpolate', ['exponential', 1.5], ['zoom'], ...a], B = ['Noto Sans Bold'], R = ['Noto Sans Regular'], vis = (v) => ({ visibility: v ? 'visible' : 'none' });
-/* lit counties: red has a buyer, violet a wholesaler, green a deal. Dim, normal and under the pointer */
-const R3 = ['#5E2236', '#FF3B55', '#FF7F90'], V3 = ['#40296B', '#A65CFF', '#CBA3FF'], G = ['#175242', '#1FCB8E', '#7DF2C7'], none = ['in', ['get', 'id'], ['literal', []]], fs = (k) => ['coalesce', ['feature-state', k], 0], mix = (c) => ['interpolate', ['linear'], fs('m'), -1, c[0], 0, c[1], 1, c[2]], hue = (l) => { const c = (a) => (l ? [a[0], a[2], '#FFFFFF'] : a); return ['case', ['==', fs('k'), 2], mix(c(V3)), ['==', fs('k'), 3], mix(c(G)), mix(c(R3))]; };
+/* lit counties: red has a buyer (blue up close if nobody there is Pro), violet a wholesaler, green a deal. Dim, normal and under the pointer */
+const R3 = ['#5E2236', '#FF3B6B', '#FF86A2'], V3 = ['#40296B', '#B65CFF', '#D6A6FF'], B3 = ['#1B4460', '#22D3FF', '#97EAFF'], G = ['#17523E', '#1CF59A', '#8BFACB'], none = ['in', ['get', 'id'], ['literal', []]], fs = (k) => ['coalesce', ['feature-state', k], 0], mix = (c) => ['interpolate', ['linear'], fs('m'), -1, c[0], 0, c[1], 1, c[2]], hue = (l) => { const c = (a) => (l ? [a[0], a[2], '#FFFFFF'] : a); return ['case', ['==', fs('k'), 2], mix(c(V3)), ['==', fs('k'), 3], mix(c(G)), ['==', fs('k'), 4], mix(c(B3)), mix(c(R3))]; };
 const cls = (...c) => ['match', ['get', 'class'], c, true, false], empty = { type: 'FeatureCollection', features: [] };
 LM.mapStyle = (small) => {
   const V = (id, type, sl, o) => ({ id, type, source: 'streets', 'source-layer': sl, minzoom: 6.4, ...o }), road = (id, f, col, w, min, op = 1) => V(id, 'line', 'transportation', { minzoom: min, filter: f, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': col, 'line-width': w, 'line-opacity': z(min, 0, min + .9, op) } });
@@ -45,7 +45,7 @@ LM.mapStyle = (small) => {
       dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 12, attribution: 'Terrain Tiles' },
       sat: { type: 'raster', tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: 'Imagery: USGS' },
       relief: { type: 'image', url: new URL(small ? 'assets/relief-s.webp?v=393b5cc7' : 'assets/relief.webp?v=fb7e3ad1', location.href).href, coordinates: [[-142, 61], [-52, 61], [-52, 13], [-142, 13]] },
-      land: { type: 'geojson', data: empty, maxzoom: 1, tolerance: .2 }, states: { type: 'geojson', data: empty, tolerance: small ? .5 : .375 }, counties: { type: 'geojson', data: empty, tolerance: .2 }, names: { type: 'geojson', data: empty }, areas: { type: 'geojson', data: empty }, sel: { type: 'geojson', data: empty }, mask: { type: 'geojson', data: empty }, rad: { type: 'geojson', data: empty }, plots: { type: 'geojson', data: empty, promoteId: 'id', tolerance: .1, maxzoom: 7 }, heat: { type: 'geojson', data: empty, tolerance: .2, maxzoom: 7 }, dots: { type: 'geojson', data: empty, promoteId: 'id' }, edge: { type: 'geojson', data: empty, tolerance: small ? .5 : .3 }
+      land: { type: 'geojson', data: empty, maxzoom: 1, tolerance: .2 }, states: { type: 'geojson', data: empty, tolerance: small ? .5 : .375 }, counties: { type: 'geojson', data: empty, tolerance: .2, promoteId: 'id' }, names: { type: 'geojson', data: empty, promoteId: 'id' }, areas: { type: 'geojson', data: empty }, sel: { type: 'geojson', data: empty }, mask: { type: 'geojson', data: empty }, rad: { type: 'geojson', data: empty }, plots: { type: 'geojson', data: empty, promoteId: 'id', tolerance: .1, maxzoom: 7 }, heat: { type: 'geojson', data: empty, tolerance: .2, maxzoom: 7 }, edge: { type: 'geojson', data: empty, tolerance: small ? .5 : .3 }
     },
     layers: [
       { id: 'sea', type: 'background', paint: { 'background-color': '#0C1529' } },
@@ -67,13 +67,11 @@ LM.mapStyle = (small) => {
       { id: 'cty-hit', type: 'fill', source: 'counties', minzoom: 3, paint: { 'fill-color': '#fff', 'fill-opacity': 0 } }, { id: 'st-hit', type: 'fill', source: 'states', paint: { 'fill-color': '#fff', 'fill-opacity': 0 } },
       { id: 'heat', type: 'fill', source: 'heat', maxzoom: 7.6, paint: { 'fill-color': ['match', ['get', 'l'], 3, LM.HOT[2], 2, LM.HOT[1], LM.HOT[0]], 'fill-opacity': 0, 'fill-opacity-transition': { duration: 900 }, 'fill-antialias': true } },
       { id: 'lit', type: 'fill', source: 'plots', filter: none, paint: { 'fill-color': hue(0), 'fill-opacity': z(5, fs('a'), 6.2, ['*', .74, fs('a')], 7.4, ['*', .34, fs('a')], 8.8, 0) } },
-      { id: 'cty', type: 'line', source: 'counties', minzoom: 5, paint: { 'line-color': '#8FA3C2', 'line-width': z(5, .5, 10, 1.1), 'line-opacity': z(5, 0, 6, .3, 12, .34, 14, 0) } },
+      { id: 'cty', type: 'line', source: 'counties', minzoom: 5.4, paint: { 'line-color': '#8FA3C2', 'line-width': z(5, .5, 10, 1.1), 'line-opacity': z(5.4, 0, 6.2, .3, 12, .34, 14, 0) } },
       { id: 'lit-l', type: 'line', source: 'plots', filter: none, paint: { 'line-color': hue(1), 'line-width': z(3, .7, 5.5, 1.3), 'line-opacity': z(5.5, fs('a'), 8, ['*', .6, fs('a')], 10, 0) } },
       { id: 'st-l', type: 'line', source: 'states', paint: { 'line-color': '#A5B8D8', 'line-width': z(2, .5, 5, .9, 9, 1.6), 'line-opacity': z(1.6, .12, 3.4, .42, 7, .6) } },
       { id: 'edge', type: 'line', source: 'edge', maxzoom: 7, paint: { 'line-color': '#8FB2F6', 'line-width': z(2, .8, 4, 1.3, 6, 1.6), 'line-opacity': z(5.6, .62, 6.8, 0) } },
       { id: 'hot-f', type: 'fill', source: 'states', filter: ['==', ['get', 'a'], ''], paint: { 'fill-color': '#fff', 'fill-opacity': .08 } }, { id: 'hot-l', type: 'line', source: 'states', filter: ['==', ['get', 'a'], ''], paint: { 'line-color': '#F8FAFC', 'line-width': 1.5 } },
-      { id: 'dot-h', type: 'circle', source: 'dots', maxzoom: 6.2, paint: { 'circle-color': ['match', ['get', 'k'], 'b', '#FF3B55', 'w', '#A65CFF', '#1FCB8E'], 'circle-radius': z(2.7, ['*', fs('a'), ['*', 1.15, ['get', 'r']]], 3.7, ['*', fs('a'), ['*', 1.75, ['get', 'r']]], 5.6, ['*', fs('a'), ['*', 2.3, ['get', 'r']]]), 'circle-opacity': 0, 'circle-pitch-alignment': 'viewport' } },
-      { id: 'dot', type: 'circle', source: 'dots', maxzoom: 6.2, paint: { 'circle-color': ['match', ['get', 'k'], 'b', '#FF3B55', 'w', '#A65CFF', '#1FCB8E'], 'circle-radius': z(2.7, ['*', fs('a'), ['+', ['*', .62, ['get', 'r']], ['*', 1.6, fs('m')]]], 3.7, ['*', fs('a'), ['+', ['get', 'r'], ['*', 2.4, fs('m')]]], 5.6, ['*', fs('a'), ['+', ['*', 1.35, ['get', 'r']], ['*', 3, fs('m')]]]), 'circle-stroke-color': '#0B1733', 'circle-stroke-width': ['*', 1.5, fs('a')], 'circle-opacity': z(5.3, ['-', 1, ['*', .68, fs('q')]], 5.9, 0), 'circle-stroke-opacity': z(5.3, 1, 5.9, 0), 'circle-pitch-alignment': 'viewport' } },
       { id: 'open-l', type: 'line', source: 'states', filter: ['==', ['get', 'a'], ''], paint: { 'line-color': '#F8FAFC', 'line-width': 1.8, 'line-opacity': .8 } }, { id: 'opc-l', type: 'line', source: 'counties', filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#F8FAFC', 'line-width': 1.6, 'line-opacity': .75 } },
       { id: 'ar-f', type: 'fill', source: 'areas', minzoom: 6, paint: { 'fill-color': ['get', 'col'], 'fill-opacity': z(6.4, 0, 8, ['*', .2, ['get', 'o']]) } }, { id: 'ar-d', type: 'line', source: 'areas', minzoom: 6, filter: ['==', ['get', 'dash'], 1], paint: { 'line-color': ['get', 'col'], 'line-width': 1.8, 'line-dasharray': [3, 2], 'line-opacity': z(6.4, 0, 7.6, ['get', 'o']) } }, { id: 'ar-s', type: 'line', source: 'areas', minzoom: 6, filter: ['==', ['get', 'dash'], 0], paint: { 'line-color': ['get', 'col'], 'line-width': 2.2, 'line-opacity': z(6.4, 0, 7.6, ['get', 'o']) } },
       { id: 'mask', type: 'fill', source: 'mask', minzoom: 7, paint: { 'fill-color': '#040812', 'fill-antialias': false, 'fill-opacity': z(7.6, 0, 9.6, .5) } },
@@ -99,13 +97,13 @@ LM.flash = (m) => { if (!m.getLayer('sel-f') || matchMedia('(prefers-reduced-mot
 LM.satellite = (m, on) => { for (const id of ['wood', 'grass', 'park', 'town', 'hills', 'water', 'house', 'stream', 'relief']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible'); m.setLayoutProperty('sat', 'visibility', on ? 'visible' : 'none'); for (const id of ['r-serv', 'r-minor', 'r-ter', 'r-sec', 'r-pri']) m.setPaintProperty(id, 'line-color', on ? 'rgba(255,255,255,.5)' : { 'r-serv': '#3A4C70', 'r-minor': '#475A82', 'r-ter': '#546993', 'r-sec': '#617AA8', 'r-pri': '#7690C0' }[id]); };
 })();
 
-/* the counties around the buyers: a quiet red under the circles, stronger where more of them want land */
-window.LM.far = (m, on, st, md) => {
-  const z = (...a) => ['interpolate', ['linear'], ['zoom'], ...a], fs = (k) => ['coalesce', ['feature-state', k], 0], a = fs('a'), h = ['max', 0, fs('m')], q = ['-', 1, ['*', .68, fs('q')]], C = md === '2', P = md === '3', set = (l, k, v) => m.setPaintProperty(l, k, v), r = (n, o) => ['*', a, ['+', ['*', n, ['get', 'r']], ['*', o, fs('m')]]];
-  set('heat', 'fill-opacity', on || C ? z(5, on ? .7 : .55, 6.2, st ? ['case', ['==', ['get', 's'], st], .42, .14] : on ? .42 : .1, 7.5, 0) : 0);
-  set('lit', 'fill-opacity', z(5, C ? ['*', .96, a] : ['*', .85, h], 5.9, ['*', .74, a], 7.4, ['*', .34, a], 8.8, 0)); set('lit-l', 'line-opacity', z(5, C ? a : h, 5.9, a, 8, ['*', .6, a], 10, 0)); set('lit-l', 'line-width', C ? z(2.4, .8, 4, 1.5, 5.5, 1.3) : z(3, .7, 5.5, 1.3));
-  set('dot', 'circle-opacity', C ? 0 : z(5.3, q, 5.9, 0)); set('dot', 'circle-stroke-opacity', C || P ? 0 : z(5.3, 1, 5.9, 0)); set('dot', 'circle-radius', P ? z(2.7, r(.36, 1), 3.7, r(.55, 1.6), 5.6, r(.8, 2.4)) : z(2.7, r(.62, 1.6), 3.7, r(1, 2.4), 5.6, r(1.35, 3))); set('dot-h', 'circle-opacity', P ? z(5.3, .3, 5.9, 0) : 0);
+/* on: the counties around the buyers, stronger where more of them want land. From afar a county is only lit under the pointer */
+window.LM.far = (m, on, st) => {
+  const z = (...a) => ['interpolate', ['linear'], ['zoom'], ...a], fs = (k) => ['coalesce', ['feature-state', k], 0], a = fs('a'), h = ['max', 0, fs('m')], set = (l, k, v) => m.setPaintProperty(l, k, v);
+  set('heat', 'fill-opacity', on ? z(5, .7, 6.2, st ? ['case', ['==', ['get', 's'], st], .42, .14] : .42, 7.5, 0) : 0);
+  set('lit', 'fill-opacity', z(5, ['*', .7, h], 5.9, ['+', ['*', .3, a], ['*', .3, h]], 7.4, ['*', .24, a], 8.8, 0)); set('lit-l', 'line-opacity', z(5, h, 5.9, a, 8, ['*', .6, a], 10, 0));
 };
+window.LM.show = (m, ids, on) => { const v = on ? 'visible' : 'none', c = m.lmV || (m.lmV = {}); for (const id of ids) if (c[id] !== v && m.getLayer(id)) { c[id] = v; m.setLayoutProperty(id, 'visibility', v); } };
 /* the edge of the ball: one clean line of blue light, a soft halo over the dots, and a little shade so it reads as round */
 /* The library redraws the mask of every tile each time the source changes, twice per frame, even for layers with nothing to show. On the globe that is most of the work. Here a mask is drawn only when a layer is about to use it */
 window.LM.quick = (m) => {
