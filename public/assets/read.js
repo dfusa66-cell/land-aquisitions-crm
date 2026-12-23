@@ -9,7 +9,9 @@ LM.circle = (lng, lat, mi, n = 72) => { const o = [], a = mi / 3958.8 / D, k = M
 const URL_ = 'https://dtrneunnejtkykmnkbhf.supabase.co/rest/v1/', KEY = 'sb_publishable_Ii8v7k7N8uohqbDw80m8mw_1APFI622';
 const get = (q) => fetch(URL_ + q, { headers: { apikey: KEY, ...(LM.tok ? { Authorization: 'Bearer ' + LM.tok } : {}) } }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
 const num = (v) => v == null || v === '' || !isFinite(+v) ? null : +v, day = (s) => { const d = new Date(s); return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }, cty = (s) => String(s || '').replace(/ county$/i, '').trim(), img = (u) => /^https:\/\//.test(u || '') ? u : '';
-const who = (p) => { const n = (p && (p.company || p.full_name || p.name) || '').trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, ''); return n || 'LandMatch member'; };
+/* the name to show: the first one that is really a name. Written all in small letters, it gets its capitals */
+LM.nm = (...l) => { for (const x of l) { const t = String(x || '').trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, ''); if (t && !/^(none|n\/?a|no|null|nil|-+|\.+|x+)$/i.test(t)) return /^[a-z'’.-]+( [a-z'’.-]+)+$/.test(t) ? t.replace(/(^|[\s-])[a-z]/g, (c) => c.toUpperCase()).replace(/\bLlc\b/, 'LLC') : t; } return ''; };
+const who = (p) => (p && LM.nm(p.company, p.full_name, p.name)) || 'LandMatch member';
 LM.initials = (n) => n.split(/[\s\-]+/).filter((w) => /[a-z0-9]/i.test(w[0] || '')).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'LM';
 const put = (o, lng, lat) => { const p = LM.fwd(lng, lat); return { ...o, lng, lat, x: p[0], y: p[1] }; };
 /* one deal in full: photos, road, utilities. Asked for only when someone opens it */
