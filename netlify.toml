@@ -8,6 +8,17 @@
   status = 200
   force = true
 
+# a person or a deal shared by link opens on the map
+[[redirects]]
+  from = "/b/*"
+  to = "/?p=:splat"
+  status = 302
+
+[[redirects]]
+  from = "/d/*"
+  to = "/?d=:splat"
+  status = 302
+
 # private page of one deal
 [[redirects]]
   from = "/deal"
