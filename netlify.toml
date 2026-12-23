@@ -15,6 +15,11 @@
   status = 302
 
 [[redirects]]
+  from = "/p/*"
+  to = "/?post=:splat"
+  status = 302
+
+[[redirects]]
   from = "/d/*"
   to = "/?d=:splat"
   status = 302
