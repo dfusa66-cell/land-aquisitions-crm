@@ -30,8 +30,10 @@ LM.shapes = (g) => { if (LM.fcs) return LM.fcs; const f = (p, d) => ({ type: 'Fe
 /* the phone's back button closes the map or the questionnaire, not the site */
 /* a step back of our own takes a moment. Until it lands, a window that opens waits to add its own step,
    and nobody takes ours for the person's back button. Without this, closing and opening fast could close the new window */
-let out = 0, late = 0; const next = [], land = () => { out = 0; clearTimeout(late); while (next.length) history.pushState(next.shift(), ''); };
-LM.push = (st) => { history.scrollRestoration = 'manual'; if (out) next.push(st); else history.pushState(st, ''); }; LM.back = () => { out++; clearTimeout(late); late = setTimeout(land, 1200); history.back(); }; LM.popped = (o, e) => !(e && e.mine) && !!o.pushed;
+let out = 0, late = 0; /* a tab with a very long history can lose our first step: then the one before belongs to another page, and we stay */
+const ours = () => { const n = window.navigation, c = n && n.currentEntry; if (!c || !n.entries) return true; const p = n.entries()[c.index - 1 - out]; return !!(p && p.sameDocument); };
+const next = [], land = () => { out = 0; clearTimeout(late); while (next.length) history.pushState(next.shift(), ''); };
+LM.push = (st) => { history.scrollRestoration = 'manual'; if (out) next.push(st); else history.pushState(st, ''); }; LM.back = () => { if (!ours()) { if (!out) history.replaceState(LM.main && LM.main.state.view === 'explore' ? { map: 1 } : null, ''); return false; } out++; clearTimeout(late); late = setTimeout(land, 1200); history.back(); return true; }; LM.popped = (o, e) => !(e && e.mine) && !!o.pushed;
 if (typeof addEventListener !== 'undefined') addEventListener('popstate', (e) => { if (!out) return; e.mine = true; if (--out < 1) land(); });
 LM.pop = () => setTimeout(() => { history.scrollRestoration = 'auto'; }, 400);
 /* parcel outline as a small drawing */
@@ -124,7 +126,7 @@ LM.tilesOf = (o) => [['APN', o.apn], ['Zoning', o.zoning], ['Closing', o.close],
 
 /* the lot from above, a few lots wide, with the pin in the middle (USGS imagery) */
 LM.aerial = (at, acres, w = 760, h = 430) => { const [x, y] = at, m = Math.min(5200, Math.max(560, 5 * Math.sqrt((+acres || 2) * 4047))), dx = m / (222640 * Math.cos(y * Math.PI / 180)), dy = m * h / w / 221800; return 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox=' + [x - dx, y - dy, x + dx, y + dy].map((v) => v.toFixed(5)).join(',') + `&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`; };
-LM.pin = '<svg class="dl-pin" viewBox="0 0 32 42" width="32" height="42" aria-hidden="true"><path d="M16 41C12 34 2 26 2 16a14 14 0 0 1 28 0c0 10-10 18-14 25z" fill="#10B981" stroke="#fff" stroke-width="2.6"/><circle cx="16" cy="16" r="5.200" fill="#fff"/></svg>';
+LM.pin = '<svg class="dl-pin" viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#0A1020"/><circle cx="15" cy="15" r="13" fill="#fff"/><circle cx="15" cy="15" r="10" fill="#12B981"/><circle cx="15" cy="15" r="3" fill="#fff"/></svg>';
 
 /* o: price, acres, place, photos, at, tiles, tags, text, label. x.foot goes at the end */
 LM.dealCard = (o, x = {}) => {
@@ -230,7 +232,7 @@ const A = LM.acct = {
   /* the phone's back button closes only this window; what is under it stays open */
   shut(v, popped) {
     const e = A.el; if (!e || !e.classList.contains('on')) return Promise.resolve(); e.classList.remove('on'); clearInterval(A.poll); LM.still(false); const f = A.done; A.done = null; if (A.last && A.last.isConnected && A.last.focus) A.last.focus({ preventScroll: true });
-    return new Promise((ok) => { const end = () => { ok(); if (f) f(v); }; if (A.pushed && !popped) { A.pushed = false; A.eat = end; LM.back(); setTimeout(() => { if (A.eat === end) { A.eat = null; end(); } }, 900); } else { A.pushed = false; end(); } });
+    return new Promise((ok) => { const end = () => { ok(); if (f) f(v); }; if (A.pushed && !popped) { A.pushed = false; A.eat = end; if (!LM.back()) { A.eat = null; return end(); } setTimeout(() => { if (A.eat === end) { A.eat = null; end(); } }, 900); } else { A.pushed = false; end(); } });
   },
   act: {},
 
@@ -554,7 +556,7 @@ const M = LM.msg = {
   }
 };
 /* show as many faces as fit without covering each other; the rest stay as dots */
-LM.spread = (list, gap) => { const kept = []; list.forEach((o) => { const ok = !o.off && !kept.some((q) => Math.abs(q.x - o.p.x) < gap && Math.abs(q.y - o.p.y) < gap * 1.12); if (ok) kept.push(o.p); o.el.classList.toggle('face', ok); }); return kept.length; };
+LM.spread = (list, gap) => { const kept = []; list.forEach((o) => { const ok = !o.off && !kept.some((q) => Math.hypot(q.x - o.p.x, q.y - o.p.y) < gap); if (ok) kept.push(o.p); o.el.classList.toggle('face', ok); }); return kept.length; };
 })();
 /* For wholesalers: post a deal on the map, or the areas where they are marketing now.
    Same fields, same records and same limits as landmatchusa.com, in three steps each. */
@@ -619,7 +621,7 @@ Object.assign(F, {
   cosL() { return counties(this.l.st).map((c) => c.n).sort().map((n) => `<option value="${esc(n)}"${bare(n) === bare(this.l.co) ? ' selected' : ''}>${esc(n)}</option>`).join(''); },
   put(lng, lat, src) { const l = this.l; l.at = [+lng.toFixed(6), +lat.toFixed(6)]; l.src = src; if (src !== 'apn') { if (src !== 'county') { const c = LM.countyAt(lng, lat); if (c) { l.st = c.s; l.co = c.c; } } if (l.rec && l.auto.ac) { l.ac = ''; delete l.auto.ac; } l.rec = 0; } this.saveL(); this.land(true); this.spotL(); if (src !== 'drag') this.nearL(); },
   nearL(ms) { const l = this.l; if (l.at && this.mok) this.see(LM.circle(l.at[0], l.at[1], l.src === 'county' ? 15 : .8), 15.4, ms); },
-  spotL() { if (!this.mok || this.kind !== 'deal') return; this.clear(); const l = this.l; this.m.getSource('areas').setData(this.fc([])); LM.focus(this.m, null); if (!l.at) return; const e = document.createElement('div'), b = document.createElement('span'); e.className = 'mk d me'; b.className = 'bt'; b.append(LM.map.face({}, LM.map.logo(), 'd')); e.append(b); const k = new maplibregl.Marker({ element: e, draggable: this.i === 0 }).setLngLat(l.at).addTo(this.m); k.on('dragend', () => { const q = k.getLngLat(); this.put(q.lng, q.lat, 'drag'); }); this.mk.push(k); },
+  spotL() { if (!this.mok || this.kind !== 'deal') return; this.clear(); const l = this.l; this.m.getSource('areas').setData(this.fc([])); LM.focus(this.m, null); if (!l.at) return; const e = document.createElement('div'); e.className = 'dpin lt' + (l.src === 'county' ? ' new' : ''); e.innerHTML = '<span class="tg"><span><b>Your land</b></span></span>'; const k = new maplibregl.Marker({ element: e, draggable: this.i === 0 }).setLngLat(l.at).addTo(this.m); k.on('dragstart', () => { e.classList.add('drag'); e.classList.remove('new'); }); k.on('dragend', () => { const q = k.getLngLat(); this.put(q.lng, q.lat, 'drag'); }); this.mk.push(k); },
   async findApn() {
     const l = this.l; if (!l.st || !l.co) return this.tell('Choose the state and county first.'); if (!tidy(l.apn)) { this.tell('Type the APN first.'); this.$('#lap').focus(); return; } if (this.busy || !(await A.need({ role: 'wholesaler', why: 'APN search is for members. Create your free account or log in to find the exact lot.' })) || this.kind !== 'deal' || this.i) return;
     const b = this.$('[data-a=findApn]'); this.busy = true; b.disabled = true; b.textContent = 'Finding…'; this.tell(''); try { const r = await A.apn(l.apn, l.co, l.st); if (this.kind !== 'deal' || this.i) return; l.rec = r.acres; if (r.acres && (!l.ac || l.auto.ac)) { l.ac = String(r.acres); l.auto.ac = 1; } this.put(r.lng, r.lat, 'apn'); } catch (e) { this.tell((e.message || 'The search didn’t work.') + ' You can also drag the pin onto the land.'); } finally { this.busy = false; const q = this.$('[data-a=findApn]'); if (q) { q.disabled = false; q.textContent = 'Find the lot'; } }
@@ -794,7 +796,7 @@ Object.assign(F, {
     this.clear(); LM.focus(this.m, null); this.L.all.slice().reverse().forEach((x) => { const e = document.createElement('div'); e.className = 'mk b ' + (x.b.p ? 'pro' : 'free') + (this.sel.has(x.k) ? ' sel' : ''); const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', name(x.b)); const t = document.createElement('span'); t.className = 'dot'; b.append(t, LM.map.face(x.b, LM.map.logo())); e.append(b); const k = new maplibregl.Marker({ element: e }).setLngLat([x.b.lng, x.b.lat]).addTo(this.m); k.x = x; b.addEventListener('click', (ev) => { ev.stopPropagation(); this.pick(this.L.all.indexOf(x)); const r = this.$('.fx-p.on[data-a="pick:' + this.L.all.indexOf(x) + '"]'); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }); this.mk.push(k); });
     this.dealPin(); this.rings(); this.spread();
   },
-  spread() { if (this.kind !== 'send' || this.i !== 2 || !this.mok) return; const far = this.m.getZoom() < 5.2, ps = this.mk.filter((k) => k.x), o = (k) => (this.sel.has(k.x.k) ? 0 : 1000) + this.L.all.indexOf(k.x); LM.spread(ps.sort((a, b) => o(a) - o(b)).map((k) => ({ el: k.getElement(), p: this.m.project(k.getLngLat()), off: far && !this.sel.has(k.x.k) })), 46); },
+  spread() { if (this.kind !== 'send' || this.i !== 2 || !this.mok) return; const far = this.m.getZoom() < 5.2, ps = this.mk.filter((k) => k.x), o = (k) => (this.sel.has(k.x.k) ? 0 : 1000) + this.L.all.indexOf(k.x); LM.spread(ps.sort((a, b) => o(a) - o(b)).map((k) => ({ el: k.getElement(), p: this.m.project(k.getLngLat()), off: far && !this.sel.has(k.x.k) })), 56); },
 
   /* ---- 4. the terms ---- */
   opts(k, list) { return `<div class="fx-opts" role="radiogroup">${list.map((v) => `<button type="button" role="radio" aria-checked="${this.d[k] === v}" data-a="opt:${k}|${v}">${v}</button>`).join('')}</div>`; },
@@ -953,7 +955,7 @@ class Component extends DCLogic {
   state = {
     view: (this.props && this.props.view) || 'explore',
     L: { b: true, w: true, d: true }, tab: 'b', st: null, cty: null, sel: null,
-    q: '', qo: false, tip: { t: '', s: '' }, call: { g: 'd', k: '', d: '', t: '', a: '', b: '' },
+    q: '', qo: false, tip: { t: '', s: '' },
     sat: false, n: 0, pc: null, ready: false, sheet: 1, geoS: [], bt: '', dem: false, adr: '', near: null, more: false, ph: 0, shared: false
   };
 
@@ -982,7 +984,7 @@ class Component extends DCLogic {
   /* ---------- lifecycle ---------- */
   held() { return !!this.film; }
   componentDidMount() {
-    this.alive = true; this.pins = []; this.lineT = 0; this.hot = null; this.lit = {}; const LM = window.LM; LM.map = this; this.geo = null; this.size();
+    this.alive = true; this.pins = []; this.hot = null; this.lit = {}; const LM = window.LM; LM.map = this; this.geo = null; this.size();
     this.sm = Math.min(innerWidth, innerHeight) < 700; this.ctx = this.canvas.getContext('2d');
     if (!window.maplibregl) return this.root.classList.add('nomap');
     const h = this.camOf(this.usa(), this.homePads()); let m; this.filmOn = !this.calm() && this.state.view === 'home' && !/[?&]film=0/.test(location.search);
@@ -991,7 +993,7 @@ class Component extends DCLogic {
     m.on('error', (e) => { this.errs = (this.errs || 0) + 1; if (/[?&]debug/.test(location.search)) console.warn(String(e.error && e.error.message || e.error).slice(0, 160)); });
     m.on('style.load', () => { this.ready = true; LM.geo && this.load(LM.geo); }); m.on('render', () => this.paint()); m.on('zoom', () => this.zoomed()); m.on('moveend', () => { this.faces(); setTimeout(() => this.alive && this.paint(), 60); }); m.on('move', () => { const t = performance.now(); if (!this.film && t - (this.ft || 0) > 130) { this.ft = t; this.faces(); } }); m.on('resize', () => { this.size(); if (this.film) return; if (performance.now() - (this.viewAt || 0) < 700) this.aim(); else this.go(0); });
     m.on('mousemove', (e) => this.mover(e)); m.on('mouseout', () => { this.hotPin = null; this.hover(null); }); m.on('click', (e) => this.tap(e)); m.on('movestart', () => this.hover(null));
-    this.on(this.root, 'pointerdown', () => this.film && this.endFilm(true)); this.zoomed(); this.timer = setInterval(() => this.nextCall(), 5600);
+    this.on(this.root, 'pointerdown', () => this.film && this.endFilm(true)); document.addEventListener('click', (e) => { if (this.alive && this.state.add && !(e.target.closest && e.target.closest('.lm-add'))) this.setState({ add: false }); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.alive && this.state.add) this.setState({ add: false }); }); this.zoomed(); this.timer = setInterval(() => this.nextPing(), 2600);
     const av = (e) => e.target.tagName === 'IMG' && e.target.closest('.lm-av'); this.root.addEventListener('error', (e) => { if (av(e)) e.target.style.visibility = 'hidden'; }, true); this.root.addEventListener('load', (e) => { if (av(e)) this.fitImg(e.target); }, true);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!this.alive) return; this.size(); this.goalHome = null; if (!this.film && this.state.view === 'home') this.go(0); });
     this.io = new IntersectionObserver((es) => { this.seen = es[0].isIntersecting; }, { threshold: .15 }); this.io.observe(this.root);
@@ -1000,7 +1002,7 @@ class Component extends DCLogic {
   componentDidUpdate(prev) {
     prev = prev || {}; const s = this.state;
     if (prev.view !== this.props.view && this.props.view && this.props.view !== s.view) this.setView(this.props.view, true);
-    if (prev.audience !== this.props.audience) { this.ci = -1; this.nextCall(true); if (this.narrow() && this.map && this.ready && !this.film && s.view === 'home') requestAnimationFrame(() => { this.size(); this.goalHome = null; this.go(500); this.paint(); }); }
+    if (prev.audience !== this.props.audience || prev.hero !== this.props.hero) { if (this.narrow() && this.map && this.ready && !this.film && s.view === 'home') requestAnimationFrame(() => { this.size(); this.goalHome = null; this.go(500); this.paint(); }); }
     if (this.props.go && prev.go !== this.props.go) this.obey(this.props.go);
     if (this.wasView !== s.view) { this.wasView = s.view; this.modes(); }
     const k = [s.view, s.st, s.cty && s.cty.s + s.cty.n, s.sel && s.sel.k + s.sel.i, s.L.b, s.L.w, s.L.d, s.pc && s.pc.lng + '' + s.pc.lat, s.sat, s.bt, s.dem].join('|'); if (k !== this.sk) { this.sk = k; this.sync(); }
@@ -1019,10 +1021,10 @@ class Component extends DCLogic {
       m.getSource('states').setData(fc(st)); m.getSource('names').setData(fc(nm)); if (LM.land) m.getSource('land').setData(LM.land); const on = new Set(g.boxes.map((b) => b.s + b.c)), ct = []; for (const a in g.counties) g.counties[a].forEach((c) => { if (on.has(a + c[0])) ct.push(ft({ id: a + c[0], s: a, n: c[0] }, 'MultiPolygon', LM.rings(c[3], g.q).map((r) => [r]))); }); m.getSource('counties').setData(fc(ct));
     }
     for (const k of ['boxes', 'areas', 'deals']) g[k].forEach((d) => { if (d.lng == null) { const q = LM.inv(d.x, d.y); d.lng = q[0]; d.lat = q[1]; } });
-    this.pins.forEach((p) => p.mk && p.mk.remove()); this.pins = []; this.hotPin = null; const at = {}, mk = (k, a) => a.forEach((d, i) => { const id = d.lng.toFixed(2) + ',' + d.lat.toFixed(2), n = at[id] = (at[id] || 0) + 1; this.pins.push(this.pin({ k, i, x: d.x, y: d.y, s: d.s, c: d.c, d, stack: n - 1 })); }); mk('w', g.areas); mk('d', g.deals); mk('b', g.boxes); this.order = this.pins.slice().sort((a, b) => b.d.lat - a.d.lat || (a.k === 'b') - (b.k === 'b'));
+    this.pins.forEach((p) => p.mk && p.mk.remove()); this.pins = []; this.hotPin = null; const at = {}, mk = (k, a) => a.forEach((d, i) => { const id = d.lng.toFixed(2) + ',' + d.lat.toFixed(2), n = at[id] = (at[id] || 0) + 1; this.pins.push(this.pin({ k, i, x: d.x, y: d.y, s: d.s, c: d.c, d, stack: n - 1 })); }); mk('w', g.areas); mk('d', g.deals); mk('b', g.boxes); this.apart(); this.order = this.pins.slice().sort((a, b) => b.d.lat - a.d.lat || (a.k === 'b') - (b.k === 'b'));
     if (was) { const o = was.d, n = this.pins.find((p) => p.k === wk && (o.id ? p.d.id === o.id : p.d.owner === o.owner) && p.d.c === o.c && p.d.s === o.s); this.setState({ sel: n ? { k: wk, i: n.i } : null }); }
     const heat = [...new Set(g.boxes.map((b) => b.s + b.c))]; for (const id of ['heat', 'heat-l']) m.setFilter(id, ['in', ['get', 'id'], ['literal', heat]]);
-    this.setState({ ready: true, n: this.state.n + 1 }); this.sk = null; this.sync(); if (this.filmOn && first) this.holdFilm(); else if (!this.film) { this.light(first); if (first) { this.ci = -1; this.nextCall(true); this.later(); } }
+    this.setState({ ready: true, n: this.state.n + 1 }); this.sk = null; this.sync(); if (this.filmOn && first) this.holdFilm(); else if (!this.film) { this.light(first); if (first) this.later(); }
     if (this.narrow()) { this.size(); if (!this.film && this.state.view === 'home') requestAnimationFrame(() => { this.size(); this.go(0); }); }
     if (this.wait) { const w = this.wait; this.wait = null; this.obey(w); }
   }
@@ -1033,17 +1035,17 @@ class Component extends DCLogic {
 
   /* ---------- pins: points of light drawn with the map; a face or a price is built only when it shows ---------- */
   fitImg(i) { const q = i.naturalWidth / (i.naturalHeight || 1); i.style.visibility = 'visible'; i.style.objectFit = q > 1.45 || q < .6 ? 'contain' : 'cover'; i.style.padding = q > 1.45 ? '0 3px' : ''; }
-  /* the pin has the shape of the LandMatch logo: one flat color, a clean white edge, the photo or initials in its head */
+  /* a round pin: the photo or initials, a clean white line and a ring in the color of its kind */
   face(d, cls, tone) {
-    const p = document.createElement('span'), k = tone || (d.p ? 'pro' : 'free'), T = 'M193,435 C170,395 85,330 85,243 A108,108 0 1 1 301,243 C301,330 216,395 193,435 Z'; p.className = 'pin ' + k + (d.who || d.img ? '' : ' sym'); p.innerHTML = '<svg class="pb" viewBox="65 115 256 342" aria-hidden="true"><path class="o" d="' + T + '"></path><path class="f" d="' + T + '"></path></svg>';
+    const p = document.createElement('span'); p.className = 'pin ' + (tone || (d.p ? 'pro' : 'free')) + (d.who || d.img ? '' : ' sym');
     const a = document.createElement('span'); a.className = 'av'; if (d.who) a.textContent = window.LM.initials(d.who); else a.innerHTML = cls; if (d.img) { const i = new Image(); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.onerror = () => i.remove(); i.onload = () => this.fitImg(i); i.src = d.img; a.append(i); } p.append(a); return p;
   }
   pin(p) {
-    const d = p.d, n = p.stack, r = n ? 6 * Math.sqrt(n) : 0; p.ll = new maplibregl.LngLat(d.lng, d.lat); p.art = p.k === 'b' ? (d.p ? 'pro' : 'free') : p.k; p.sx = Math.cos(n * 2.4) * r; p.sy = Math.sin(n * 2.4) * r; p.hx = (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 50; p.dl = Math.max(0, d.lng + 125) * 9; return p;
+    const d = p.d, n = p.stack; p.ll = new maplibregl.LngLat(d.lng, d.lat); p.art = p.k === 'b' ? (d.p ? 'pro' : 'free') : p.k; p.n = n; p.dl = Math.max(0, d.lng + 125) * 9; return p;
   }
   dom(p) {
-    const e = document.createElement('div'), d = p.d, b = document.createElement('button'); e.className = 'mk ' + (p.k === 'b' ? (d.p ? 'b pro' : 'b free') : p.k); b.type = 'button'; b.tabIndex = -1; e.append(b); b.style.setProperty('--hx', p.hx + 'px');
-    if (p.k === 'd') { const t = document.createElement('span'); t.className = 'tag'; if (d.ring) t.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="' + window.LM.outline(d.ring) + '"></path></svg>'; const q = document.createElement('b'); q.textContent = (d.$ ? this.usdk(d.$) : 'Ask') + (d.a ? ' · ' + this.num(d.a) + ' ac' : ''); t.append(q); b.append(t); } else b.append(this.face(d, '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>', p.k === 'w' ? 'w' : ''));
+    const e = document.createElement('div'), d = p.d, b = document.createElement('button'); e.className = 'mk ' + (p.k === 'b' ? (d.p ? 'b pro' : 'b free') : p.k); b.type = 'button'; b.tabIndex = -1; e.append(b); p.bt = b;
+    if (p.k === 'd') { const t = document.createElement('span'); t.className = 'tag'; t.innerHTML = '<i>' + (d.ring ? '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="' + window.LM.outline(d.ring) + '"></path></svg>' : '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M20 30L62 16L84 48L70 84L26 74Z"></path></svg>') + '</i>'; const q = document.createElement('b'); q.textContent = (d.$ ? this.usdk(d.$) : 'Ask') + (d.a ? ' · ' + this.num(d.a) + ' ac' : ''); t.append(q); b.append(t); } else b.append(this.face(d, '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>', p.k === 'w' ? 'w' : ''));
     if (d.isNew) { const w = document.createElement('span'); w.className = 'nw'; w.textContent = 'NEW'; b.append(w); }
     b.setAttribute('aria-label', (p.k === 'b' ? 'Buy box' : p.k === 'd' ? 'Deal' : 'Wholesaler') + ' in ' + p.c + ', ' + p.s);
     b.addEventListener('click', (ev) => { ev.stopPropagation(); this.click({ k: p.k, p }); }); b.addEventListener('mouseenter', () => { p.over = true; this.hover({ k: p.k, p }, this.xy(d.lng, d.lat)); }); b.addEventListener('mouseleave', () => { p.over = false; this.hover(null); });
@@ -1055,21 +1057,33 @@ class Component extends DCLogic {
   }
   dress(p) { if (!p.el) return; const c = p.el.classList; c.toggle('dim', !!p.dim); c.toggle('sel', !!p.sel); c.toggle('hot', !!p.hot); }
   heat(p, on) { if (!p) return; p.hot = on; this.dress(p); this.paint(); }
-  /* the small pins seen from afar: one picture per kind and size, at the screen's own resolution, so the edges stay sharp */
+  /* the small pins seen from afar: circles with whole-pixel edges, drawn once per kind and size at the screen's own resolution */
   art(k, s, off) {
-    const S = this.spr || (this.spr = {}), id = k + s + (off ? 'x' : ''); if (S[id]) return S[id]; const r = this.dpr, c = document.createElement('canvas'), x = c.getContext('2d'), K = '#0A1020', W = off ? '#8496B6' : '#fff', C = (off ? { free: '#1D5F8C', pro: '#8A2440', w: '#563189', d: '#17634F' } : { free: '#17A9F2', pro: '#FF2A47', w: '#9B45F5', d: '#12B981' })[k]; x.lineJoin = 'round';
-    if (k === 'd') { const R = Math.ceil(10 * s * r) + 1, sq = (a, q, f) => { x.fillStyle = f; x.beginPath(); if (x.roundRect) x.roundRect(-a, -a, a * 2, a * 2, q); else x.rect(-a, -a, a * 2, a * 2); x.fill(); }; c.width = c.height = R * 2; x.translate(R, R); x.scale(r, r); x.rotate(Math.PI / 4); const a = 4.5 * s; sq(a + 2.5, 3.4, K); sq(a + 1.6, 2.7, W); sq(a, 1.5, C); return S[id] = { c, x: R, y: R }; }
-    const g = s * (k === 'pro' ? 1.2 : 1), U = .0685 * g, e = 1.55, w = Math.ceil((7.4 * g + 3) * r), up = Math.ceil((20.6 * g + 3) * r), dn = Math.ceil(4 * r); c.width = w * 2; c.height = up + dn; x.translate(w, up); x.scale(r, r); x.fillStyle = 'rgba(3,7,18,.55)'; x.beginPath(); x.ellipse(0, .4, 4.4 * g, 1.9 * g, 0, 0, 7); x.fill();
-    this.tear = this.tear || new Path2D('M193,435 C170,395 85,330 85,243 A108,108 0 1 1 301,243 C301,330 216,395 193,435 Z'); x.scale(U, U); x.translate(-193, -435); x.strokeStyle = K; x.lineWidth = 2 * (e + .95) / U; x.stroke(this.tear); x.strokeStyle = W; x.lineWidth = 2 * e / U; x.stroke(this.tear); x.fillStyle = C; x.fill(this.tear); x.fillStyle = W; x.beginPath(); x.arc(193, 243, 2.55 * g / U, 0, 7); x.fill(); return S[id] = { c, x: w, y: up };
+    const S = this.spr || (this.spr = {}), id = k + s + (off ? 'x' : ''); if (S[id]) return S[id]; const r = this.dpr, q = (v) => Math.round(v * r), c = document.createElement('canvas'), x = c.getContext('2d'), a = q((k === 'pro' ? 7 : 5.8) * s), b = a + Math.max(1, q(s < .75 ? 1.5 : 2)), e = b + Math.max(1, q(1)), o = e + 1, C = (off ? { free: '#1D5F8C', pro: '#8A2440', w: '#563189', d: '#17634F' } : { free: '#17A9F2', pro: '#FF2A47', w: '#9B45F5', d: '#12B981' })[k];
+    c.width = c.height = o * 2; for (const [n, f] of [[e, '#0A1020'], [b, off ? '#8496B6' : '#fff'], [a, C]]) { x.fillStyle = f; x.beginPath(); x.arc(o, o, n, 0, 7); x.fill(); } return S[id] = { c, x: o, y: o, R: b / r };
+  }
+  /* pins that would sit on top of each other move a few pixels apart, so each one shows whole. Worked out once for some zooms and blended in between */
+  dotS(z) { return Math.round(Math.min(1.25, Math.max(.58, z < 3.6 ? .86 - (3.6 - z) * .27 : .86 + (z - 3.6) * .12)) * 20) / 20; }
+  apart() {
+    const P = this.pins, n = P.length, rad = (p) => (p.art === 'pro' ? 9.6 : 8.4); this.lv = [2.2, 2.7, 3.2, 3.7, 4.2, 4.8, 5.3, 5.8, 6.3, 7]; P.forEach((p) => { p.o = []; });
+    this.lv.forEach((z) => {
+      const k = 512 / 360 * 2 ** z / .8, S = this.dotS(z), far = 17 * Math.min(1, S / .86), X = new Float64Array(n), Y = new Float64Array(n), L = []; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = P[i].d, b = P[j].d, dy = (b.lat - a.lat) * k, dx = (a.lng - b.lng) * k * Math.cos((a.lat + b.lat) * Math.PI / 360); if (Math.abs(dx) < 70 && Math.abs(dy) < 70) L.push([i, j, dx, dy, (rad(P[i]) + rad(P[j])) * S]); }
+      for (let t = 0; t < 90; t++) { for (const [i, j, dx, dy, need] of L) { let x = dx + X[i] - X[j], y = dy + Y[i] - Y[j], d = Math.hypot(x, y); if (d >= need) continue; if (d < .01) { x = Math.cos(i * 2.4 + j); y = Math.sin(i * 2.4 + j); d = 1; } const f = (need - Math.min(d, need)) * .45 / d; X[i] += x * f; Y[i] += y * f; X[j] -= x * f; Y[j] -= y * f; } for (let i = 0; i < n; i++) { X[i] *= .985; Y[i] *= .985; const h = Math.hypot(X[i], Y[i]); if (h > far) { X[i] *= far / h; Y[i] *= far / h; } } }
+      P.forEach((p, i) => p.o.push([X[i], Y[i]]));
+    });
   }
   dots(x) {
-    this.seenDots = []; if (!this.pins.length || !this.lit1) return false; const m = this.map, z = m.getZoom(), o = 1 - this.smooth(z, 6.95, 7.3); if (o <= 0) return false; const t = m.transform, hid = z < 6 && t.isLocationOccluded ? (l) => t.isLocationOccluded(l) : () => false, now = performance.now(), w = this.w, h = this.h, r = this.dpr, home = this.state.view === 'home', slim = this.narrow(), cb = home && slim ? this.cb0 || 0 : 0, still = !this.film && !m.isMoving(), size = Math.round(Math.min(1.2, Math.max(.74, .8 + (z - 3.3) * .115)) * 20) / 20, top = []; let more = false; x.setTransform(1, 0, 0, 1, 0, 0);
-    const put = (p, X, Y, k, on) => { const s = on ? Math.round(size * 1.42 * 20) / 20 : size, a = this.art(p.art, s, p.dim && !on), g = s * (p.art === 'pro' ? 1.2 : 1), l = (v) => (still && k === 1 ? Math.round(v) : v); x.drawImage(a.c, l(X * r) - a.x * k, l(Y * r) - a.y * k, a.c.width * k, a.c.height * k); const up = p.k === 'd' ? 0 : 13.2 * g; if (p.d.isNew && k > .7) { const u = (p.k === 'd' ? 6 : 7.2) * g; x.fillStyle = '#FFE14D'; x.strokeStyle = '#0A1020'; x.lineWidth = 1.5 * r; x.beginPath(); x.arc(l((X + u) * r), l((Y - up - u * .9) * r), 3.3 * r, 0, 7); x.stroke(); x.fill(); } this.seenDots.push([X, Y - up, p]); };
+    this.seenDots = []; if (!this.pins.length || !this.lit1) return false; const m = this.map, z = m.getZoom(), o = 1 - this.smooth(z, 6.95, 7.3); if (o <= 0) return false; const t = m.transform, hid = z < 6 && t.isLocationOccluded ? (l) => t.isLocationOccluded(l) : () => false, now = performance.now(), w = this.w, h = this.h, r = this.dpr, home = this.state.view === 'home', slim = this.narrow(), cb = home && slim ? this.cb0 || 0 : 0, still = !this.film && !m.isMoving(), size = this.dotS(z), top = [], lv = this.lv; let more = false, j = 0; x.setTransform(1, 0, 0, 1, 0, 0);
+    while (j < lv.length - 2 && z > lv[j + 1]) j++; const u0 = this.clamp((z - lv[j]) / (lv[j + 1] - lv[j]), 0, 1);
+    const put = (p, X, Y, k, on) => { const a = this.art(p.art, on ? Math.round(size * 1.4 * 20) / 20 : size, p.dim && !on), l = (v) => (still && k === 1 ? Math.round(v) : v), cx = l(X * r), cy = l(Y * r); x.drawImage(a.c, cx - a.x * k, cy - a.y * k, a.c.width * k, a.c.height * k); if (p.d.isNew && k > .7) { const e = Math.round(a.R * .74 * r); for (const [n, f] of [[4.5, '#0A1020'], [3.4, '#FFE14D']]) { x.fillStyle = f; x.beginPath(); x.arc(cx + e, cy - e, n * r * Math.min(1, size / .8), 0, 7); x.fill(); } } this.seenDots.push([X, Y, p]); };
+    const g = this.ping, gu = g ? (now - g.t) / 1500 : 1; if (gu >= 1) this.ping = null;
     for (const p of this.order || this.pins) {
-      if (p.off || p.up) continue; const q = m.project(p.ll); if (q.x < -20 || q.y < -6 || q.x > w + 20 || q.y > h + 34 || hid(p.ll)) continue; let k = 1; if (this.wave) { const u = (now - this.wave - p.dl) / 420; if (u < 1) more = true; if (u <= 0) continue; if (u < 1) { const v = u - 1; k = 1 + 2.6 * v * v * v + 1.6 * v * v; } }
-      const on = p === this.hotPin || p.hot || p.sel, X = q.x + p.sx, Y = q.y + p.sy, c = !home ? 1 : slim ? this.smooth(Y, cb + 14, cb + 48) : this.smooth(X / w, .31, .42); if (c < .02) continue; x.globalAlpha = c * o; if (on) top.push([p, X, Y, k, x.globalAlpha]); else put(p, X, Y, k);
+      if (p.off || p.up) continue; const q = m.project(p.ll); if (q.x < -20 || q.y < -20 || q.x > w + 20 || q.y > h + 20 || hid(p.ll)) continue; let k = 1; if (this.wave) { const u = (now - this.wave - p.dl) / 420; if (u < 1) more = true; if (u <= 0) continue; if (u < 1) { const v = u - 1; k = 1 + 2.6 * v * v * v + 1.6 * v * v; } }
+      const on = p === this.hotPin || p.hot || p.sel, A = p.o[j], B = p.o[j + 1], X = q.x + A[0] + (B[0] - A[0]) * u0, Y = q.y + A[1] + (B[1] - A[1]) * u0, c = !home ? 1 : slim ? this.smooth(Y, cb + 8, cb + 36) : this.smooth(X / w, .31, .42); if (c < .02) continue; x.globalAlpha = c * o;
+      if (g && g.p === p && gu < 1 && home) { more = true; const v = 1 - Math.pow(1 - gu, 2.4); x.globalAlpha = c * (1 - gu) * .95; x.strokeStyle = { free: '#4CC3FF', pro: '#FF5A70', w: '#B97BFF', d: '#34D9A3' }[p.art]; x.lineWidth = 1.6 * r; x.beginPath(); x.arc(X * r, Y * r, (9 + 17 * v) * size / .86 * r, 0, 7); x.stroke(); x.globalAlpha = c * o; }
+      if (on) top.push([p, X, Y, k, x.globalAlpha]); else put(p, X, Y, k);
     }
-    for (const q of top) { x.globalAlpha = q[4]; put(q[0], q[1], q[2], q[3], true); } x.globalAlpha = 1; x.setTransform(r, 0, 0, r, 0, 0); if (!more) this.wave = 0; return more;
+    for (const q of top) { x.globalAlpha = q[4]; put(q[0], q[1], q[2], q[3], true); } x.globalAlpha = 1; x.setTransform(r, 0, 0, r, 0, 0); if (this.wave && !this.pins.some((p) => now - this.wave - p.dl < 420)) this.wave = 0; return more;
   }
   hitPin(q, r) { let b = null, m = r * r; for (const [x, y, p] of this.seenDots || []) { const d = (x - q.x) ** 2 + (y - q.y) ** 2; if (d <= m) { m = d; b = p; } } return b; }
   /* the dots light up from west to east */
@@ -1088,8 +1102,15 @@ class Component extends DCLogic {
   }
   faces() {
     const m = this.map; if (!m || this.film || !this.pins || !this.geo) return; const z = m.getZoom(), s = this.state, w = this.w, h = this.h, hi = z > 7.1, far = s.view === 'home' || !(hi || s.st || s.cty || s.sel || s.near || z > 5.4), kept = [], rank = (p) => (p.sel ? 0 : p.k === 'b' ? (p.d.img ? 1 : p.d.p ? 2 : 3) : p.k === 'd' ? 6 : p.d.img ? 4 : 5);
-    if (far) this.pins.forEach((p) => this.wear(p, false)); else this.pins.map((p) => ({ p, r: rank(p) })).sort((a, b) => a.r - b.r).forEach(({ p }) => { let on = false; if (!p.off) { const q = m.project(p.ll); if (hi) on = q.x > -90 && q.y > -40 && q.x < w + 90 && q.y < h + 90; else if (p.k !== 'd' && !p.dim && q.x >= 20 && q.y >= 40 && q.x <= w - 20 && q.y <= h) { on = !kept.some((k) => Math.abs(k.x - q.x) < 48 && Math.abs(k.y - q.y) < 54); if (on) kept.push(q); } } this.wear(p, on); });
+    if (far) this.pins.forEach((p) => this.wear(p, false)); else this.pins.map((p) => ({ p, r: rank(p) })).sort((a, b) => a.r - b.r).forEach(({ p }) => { let on = false; if (!p.off) { const q = m.project(p.ll); if (hi) on = q.x > -90 && q.y > -40 && q.x < w + 90 && q.y < h + 90; else if (p.k !== 'd' && !p.dim && q.x >= 20 && q.y >= 40 && q.x <= w - 20 && q.y <= h) { on = !kept.some((k) => Math.hypot(k.x - q.x, k.y - q.y) < 52); if (on) kept.push(q); } } this.wear(p, on); });
+    if (!far) this.aside(hi);
     this.paint();
+  }
+  /* faces that would cover each other step aside; the one that is open stays on its spot */
+  aside(hi) {
+    const L = this.pins.filter((p) => p.up && p.k !== 'd').map((p) => { const q = this.map.project(p.ll); return { p, x: q.x, y: q.y, a: 0, b: 0, r: p.k === 'w' ? 28 : p.sel ? 38 : 31.5 }; }), n = L.length;
+    if (hi && n < 140) for (let t = 0; t < 26; t++) { let hit = false; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const A = L[i], B = L[j], need = A.r + B.r; let x = A.x + A.a - B.x - B.a, y = A.y + A.b - B.y - B.b; if (Math.abs(x) >= need || Math.abs(y) >= need) continue; let d = Math.hypot(x, y); if (d >= need) continue; hit = true; if (d < 1) { x = (i + j) % 2 ? 1 : -1; y = .12 * (A.p.n - B.p.n); d = Math.hypot(x, y); } const f = (need - Math.min(d, need)) / d * .52, u = A.p.sel ? 0 : B.p.sel ? 1 : .5; A.a += x * f * u; A.b += y * f * u; B.a -= x * f * (1 - u); B.b -= y * f * (1 - u); } if (!hit) break; }
+    L.forEach((q) => { const k = Math.round(q.a) + ',' + Math.round(q.b); if (q.p.ak === k) return; q.p.ak = k; q.p.bt.style.setProperty('--hx', Math.round(q.a) + 'px'); q.p.bt.style.setProperty('--hy', Math.round(q.b) + 'px'); });
   }
   logo() { return '<svg viewBox="112 165 168 182" width="25" height="27" aria-hidden="true"><polygon points="140,188 195,174 210,196 240,207 270,252 232,320 185,338 125,300 121,265 140,240" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linejoin="round"></polygon><circle cx="193" cy="257" r="19" fill="#FFFFFF"></circle></svg>'; }
   zoomed() { const z = this.map.getZoom(), k = z > 7.1 ? 'hi' : 'lo'; if (this.root.dataset.z !== k) this.root.dataset.z = k; }
@@ -1163,18 +1184,16 @@ class Component extends DCLogic {
   top() { if (this._top) return this._top; const m = {}; this.geo.boxes.forEach((b) => { m[b.s] = (m[b.s] || 0) + 1; }); return this._top = Object.keys(m).map((a) => ({ a, n: this.byS[a].n, c: m[a] })).sort((x, y) => y.c - x.c || (x.n < y.n ? -1 : 1)); }
   miles(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) * this.geo.mi; }
 
-  /* ---------- the note that points at a real pin ---------- */
-  nextCall(now) {
-    if (!this.geo || !this.map || this.film || this.state.view !== 'home' || (!now && (this.seen === false || document.hidden || this.calm() || document.documentElement.classList.contains('fx-lock')))) return;
-    const ds = this.pins.filter((p) => p.k === 'd' && p.d.a && p.d.$), bs = this.pins.filter((p) => p.k === 'b' && p.d.$).slice(0, 5), set = this.props.audience === 'wholesaler' ? bs : ds.flatMap((p, i) => [p, bs[i % Math.max(1, bs.length)]]).filter(Boolean); if (!set.length) return;
-    this.ci = ((this.ci == null ? -1 : this.ci) + 1) % set.length; const p = set[this.ci], d = p.d, call = p.k === 'd' ? { g: 'd', k: 'Off-market deal', d: this.day(d.d), t: this.county(p.c) + ', ' + p.s, a: this.num(d.a) + (d.a === 1 ? ' acre' : ' acres'), b: this.usd(d.$) } : { g: d.p ? 'b' : 'b f', k: 'Buy box', d: this.day(d.d), t: this.county(p.c) + ', ' + p.s, a: this.acres(d), b: this.priceT(d) };
-    clearTimeout(this.ct); this.callEl.style.opacity = 0; this.lineTo = 0; this.kick(); this.ct = setTimeout(() => { if (!this.alive || this.film || this.state.view !== 'home') return; this.cp1 = p; this.lineT = 0; this.lineTo = 1; this.setState({ call }); this.callEl.style.opacity = 1; this.kick(); }, now ? 700 : 380);
+  /* now and then a thin ring leaves one of the pins, so the map feels live without covering it */
+  nextPing() {
+    if (!this.lit1 || !this.map || this.film || this.wave || this.state.view !== 'home' || this.seen === false || document.hidden || this.calm() || this.map.isMoving() || document.documentElement.classList.contains('fx-lock')) return;
+    const l = (this.order || []).filter((p) => !p.off && (p.d.isNew || p.k === 'd' || p.art === 'pro')); if (!l.length) return; this.pi = ((this.pi || 0) + 7) % l.length; this.ping = { p: l[this.pi], t: performance.now() }; this.kick();
   }
 
   /* ---------- the opening scene: a buyer drops a pin and deals come in ---------- */
   filmCam(t) {
     const n = this.narrow(), p = this.homePads(), aw = this.w - p.left - p.right, ah = this.h - p.top - p.bottom, r = Math.min(aw, ah) * (n ? .50 : .53), Z = (lat) => Math.log2(2 * Math.PI * r * Math.cos(lat * Math.PI / 180) / 512), E = (a, b) => { const u = this.clamp((t - a) / (b - a), 0, 1); return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }, O = (a, b) => 1 - Math.pow(1 - this.clamp((t - a) / (b - a), 0, 1), 3), L = (a, b, u) => a + (b - a) * u, y = this.you, h = this.goalHome || (this.goalHome = this.goal()), a = O(0, 2.3), b = E(1.5, 3.5), c = E(8.3, 10.5), drift = this.clamp((t - 1.5) / 7, 0, 1);
-    const lng = L(L(28, y[0] - 6 + drift * 7, a), h.center[0], c), lat = L(L(14, y[1] + (n ? 1.7 : -1.2), a), h.center[1], c), z1 = L(Z(lat), n ? 4.35 : 4.95, b), zoom = L(z1, h.zoom, c) - Math.sin(Math.PI * c) * .25; this.map.jumpTo({ center: [lng, lat], zoom, pitch: 38 * b * (1 - c), bearing: L(-14, 12, drift) * b * (1 - c), padding: p });
+    const lng = L(L(28, y[0] - 6 + drift * 7, a), h.center[0], c), lat = L(L(14, y[1] + (n ? 1.7 : 2.5), a), h.center[1], c), z1 = L(Z(lat), n ? 4.35 : 4.95, b), zoom = L(z1, h.zoom, c) - Math.sin(Math.PI * c) * .25; this.map.jumpTo({ center: [lng, lat], zoom, pitch: 38 * b * (1 - c), bearing: L(-14, 12, drift) * b * (1 - c), padding: p });
   }
   /* before it starts, every camera of the scene is drawn once out of sight, so nothing has to load halfway */
   holdFilm() {
@@ -1196,14 +1215,13 @@ class Component extends DCLogic {
   /* a slow computer draws the scene at a lower resolution instead of skipping frames */
   pace(g) { const f = this.film; if (f.t < .3 || document.hidden) return; (f.g = f.g || []).push(g); if (f.g.length < 32) return; const q = f.g.sort((a, b) => a - b)[16]; f.g = []; if (q > 21 && (this.cuts || 0) < 3) { this.cuts = (this.cuts || 0) + 1; this.map.setPixelRatio(Math.max(.6, (window.devicePixelRatio || 1) * [.72, .54, .42][this.cuts - 1])); } }
   mail(p, i) { const e = document.createElement('div'), d = p.d; e.className = 'ml lm-float'; const o = document.createElement('span'); o.className = 'mo'; if (d.ring) o.innerHTML = '<svg viewBox="0 0 100 100"><path d="' + window.LM.outline(d.ring) + '"></path></svg>'; else o.innerHTML = '<svg viewBox="0 0 100 100"><path d="M20 30L62 16L84 48L70 84L26 74Z"></path></svg>'; const x = document.createElement('span'), a = document.createElement('b'), b = document.createElement('span'); a.textContent = this.usd(d.$) + ' · ' + this.num(d.a >= 10 ? Math.round(d.a * 10) / 10 : d.a) + ' ac'; b.textContent = this.county(p.c) + ', ' + p.s; x.append(a, b); const n = document.createElement('em'); n.textContent = 'New deal'; e.append(o, x, n); this.inbox.prepend(e); if (this.narrow()) while (this.inbox.children.length > 1) this.inbox.lastChild.remove(); }
-  endFilm(cut) { const f = this.film; if (!f) return; cancelAnimationFrame(f.raf); this.film = null; this.filmOn = false; this.goalHome = null; this.root.classList.remove('filming'); document.documentElement.classList.remove('lm-film'); this.light(true); this.later(); if (this.cuts) setTimeout(() => { if (this.alive && !this.film) { this.cuts = 0; this.map.setPixelRatio(window.devicePixelRatio || 1); } }, 700); this.inbox.classList.add('out'); if (this.youEl) this.youEl.classList.add('out'); setTimeout(() => { if (this.youMk && !this.film) { this.youMk.remove(); this.youMk = null; } if (this.inbox && !this.film) { this.inbox.textContent = ''; this.inbox.classList.remove('out'); } }, 500); if (cut) this.aim(); this.faces(); setTimeout(() => { this.ci = -1; this.nextCall(true); }, cut ? 1100 : 0); }
-  replay() { if (this.film || !this.map || !this.geo || this.calm()) return false; if (this.state.view !== 'home') this.setView('home', false, true); clearTimeout(this.ct); this.callEl.style.opacity = 0; this.lineTo = 0; this.cp1 = null; if (this.youMk) { this.youMk.remove(); this.youMk = null; } this.inbox.classList.remove('out'); this.filmOn = true; setTimeout(() => { this.goalHome = null; this.startFilm(); }, 40); return true; }
+  endFilm(cut) { const f = this.film; if (!f) return; cancelAnimationFrame(f.raf); this.film = null; this.filmOn = false; this.goalHome = null; this.root.classList.remove('filming'); document.documentElement.classList.remove('lm-film'); this.light(true); this.later(); if (this.cuts) setTimeout(() => { if (this.alive && !this.film) { this.cuts = 0; this.map.setPixelRatio(window.devicePixelRatio || 1); } }, 700); this.inbox.classList.add('out'); if (this.youEl) this.youEl.classList.add('out'); setTimeout(() => { if (this.youMk && !this.film) { this.youMk.remove(); this.youMk = null; } if (this.inbox && !this.film) { this.inbox.textContent = ''; this.inbox.classList.remove('out'); } }, 500); if (cut) this.aim(); this.faces(); }
+  replay() { if (this.film || !this.map || !this.geo || this.calm()) return false; if (this.state.view !== 'home') this.setView('home', false, true); this.ping = null; if (this.youMk) { this.youMk.remove(); this.youMk = null; } this.inbox.classList.remove('out'); this.filmOn = true; setTimeout(() => { this.goalHome = null; this.startFilm(); }, 40); return true; }
 
-  /* ---------- thin overlay: the leader line and the deals in flight ---------- */
-  kick() { if (!this.raf && this.alive) this.raf = requestAnimationFrame((t) => { this.raf = 0; const d = (this.lineTo || 0) - this.lineT; if (Math.abs(d) > .004) { this.lineT += d * .11; this.kick(); } else this.lineT = this.lineTo || 0; this.paint(); }); }
+  /* ---------- thin overlay: the small pins and the deals in flight ---------- */
+  kick() { if (!this.raf && this.alive) this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); }); }
   paint() {
-    const x = this.ctx, s = this.state; if (!x || !this.map) return; const { w, h, dpr } = this; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h); if (this.dots(x) && !this.film) this.kick(); const home = s.view === 'home' && w > 1180 && !this.film, p = this.cp1; this.callEl.style.visibility = home ? 'visible' : 'hidden';
-    if (home && p) { const c = this.xy(-111.5, 44), cx = Math.round(c[0]), cy = Math.round(c[1]), H = this.callEl.offsetHeight || 126, T = this.lineT, a = [cx + 236, cy + H / 2], b = this.xy(p.d.lng, p.d.lat); this.callEl.style.transform = 'translate(' + cx + 'px,' + cy + 'px)'; if (T > .01) { const e = [a[0] + 26, a[1]], L2 = Math.hypot(b[0] - e[0], b[1] - e[1]), L = (26 + L2 - 10) * T, q = new Path2D(); q.moveTo(a[0], a[1]); if (L <= 26) q.lineTo(a[0] + L, a[1]); else { const u = (L - 26) / L2; q.lineTo(e[0], e[1]); q.lineTo(e[0] + (b[0] - e[0]) * u, e[1] + (b[1] - e[1]) * u); } x.lineJoin = 'round'; x.strokeStyle = 'rgba(11,17,32,.75)'; x.lineWidth = 4.5; x.stroke(q); x.strokeStyle = '#F8FAFC'; x.lineWidth = 1.4; x.stroke(q); } if (this.pulse) { this.pulse.style.opacity = T > .85 ? 1 : 0; this.pulse.style.transform = 'translate(' + b[0].toFixed(1) + 'px,' + b[1].toFixed(1) + 'px)'; this.pulse.style.setProperty('--pc', p.k === 'd' ? '#10B981' : p.d.p ? '#FF2D46' : '#38BDF8'); } } else if (this.pulse) this.pulse.style.opacity = 0;
+    const x = this.ctx, s = this.state; if (!x || !this.map) return; const { w, h, dpr } = this; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h); if (this.dots(x) && !this.film) this.kick();
     if (this.film) this.flights(x);
     if (this.scaleEl && this.scaleT && s.view !== 'home') { const c = this.map.getCenter(), mi = Math.cos(c.lat * Math.PI / 180) * 24901 / (512 * Math.pow(2, this.map.getZoom())), v = [.05, .1, .2, .5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 300, 500, 1000].filter((o) => o / mi <= 120).pop() || .05; this.scaleEl.style.width = Math.round(v / mi) + 'px'; const tx = v < .2 ? Math.round(v * 5280 / 50) * 50 + ' ft' : v + ' mi'; if (this.scaleT.textContent !== tx) this.scaleT.textContent = tx; }
   }
@@ -1211,7 +1229,7 @@ class Component extends DCLogic {
     const f = this.film, t = f.t, y = this.xy(...this.you), end = 1 - this.clamp((t - 8.4) / .5, 0, 1); if (end <= 0) return;
     f.deals.forEach((p, i) => {
       const a = 4.5 + i * .72, u = this.clamp((t - a) / .95, 0, 1); if (t < a - .3) return; const s = this.xy(p.d.lng, p.d.lat), d = Math.hypot(y[0] - s[0], y[1] - s[1]), m = [(s[0] + y[0]) / 2, (s[1] + y[1]) / 2 - Math.max(50, d * .42)], at = (q) => { const v = 1 - q; return [v * v * s[0] + 2 * v * q * m[0] + q * q * y[0], v * v * s[1] + 2 * v * q * m[1] + q * q * y[1]]; }, e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, k = this.clamp((t - a + .3) / .3, 0, 1);
-      x.globalAlpha = end * k; x.fillStyle = 'rgba(16,185,129,.25)'; x.beginPath(); x.arc(s[0], s[1], 11 * k, 0, 7); x.fill(); x.fillStyle = '#10B981'; x.strokeStyle = '#fff'; x.lineWidth = 1.6; x.beginPath(); x.arc(s[0], s[1], 5, 0, 7); x.fill(); x.stroke();
+      x.globalAlpha = end * k; for (const [n, f] of [[9.4, '#0A1020'], [8.2, '#fff'], [6, '#12B981']]) { x.fillStyle = f; x.beginPath(); x.arc(s[0], s[1], n * k, 0, 7); x.fill(); }
       const n = 44, line = (q0, q1, w, c) => { x.beginPath(); for (let j = 0; j <= n; j++) { const g = at(q0 + (q1 - q0) * j / n); j ? x.lineTo(g[0], g[1]) : x.moveTo(g[0], g[1]); } x.lineWidth = w; x.strokeStyle = c; x.lineCap = 'round'; x.stroke(); }; if (e > 0) { line(0, e, 1.6, 'rgba(52,211,153,.5)'); if (u < 1) { line(Math.max(0, e - .28), e, 7, 'rgba(52,211,153,.22)'); line(Math.max(0, e - .2), e, 2.8, '#6EE7B7'); const g = at(e), q = x.createRadialGradient(g[0], g[1], 0, g[0], g[1], 20); q.addColorStop(0, 'rgba(209,250,229,.95)'); q.addColorStop(.25, 'rgba(52,211,153,.6)'); q.addColorStop(1, 'rgba(52,211,153,0)'); x.fillStyle = q; x.beginPath(); x.arc(g[0], g[1], 20, 0, 7); x.fill(); } }
     }); x.globalAlpha = 1;
   }
@@ -1267,14 +1285,14 @@ class Component extends DCLogic {
     if (s.sel && g) { const q = this.pinOf(s.sel); crumb = s.near ? (s.near.lot ? '' : 'Closest to ') + s.near.t : q ? this.byS[q.s].n : ''; }
     const blank = { tone: '', pic: '', pics: false, picL: [], cover: '', badges: [], t: '', kind: '', loc: '', locS: '', price: '', ring: '', tiles: [], sets: [], says: '', long: false, mask: '', links: false, near: false, nearT: '', nearL: [] };
     return {
-      rootRef: this.ref('root'), canvasRef: this.ref('canvas'), boxRef: this.ref('gl'), inboxRef: this.ref('inbox'), callRef: this.ref('callEl'), tipRef: this.ref('tipEl'), pulseRef: this.ref('pulse'), scaleRef: this.ref('scaleEl'), scaleTxt: this.ref('scaleT'),
+      rootRef: this.ref('root'), canvasRef: this.ref('canvas'), boxRef: this.ref('gl'), inboxRef: this.ref('inbox'), tipRef: this.ref('tipEl'), scaleRef: this.ref('scaleEl'), scaleTxt: this.ref('scaleT'),
       full: this.full(), embedded: !this.full(), isHome: v === 'home', showPanel: v !== 'home', notPost: v === 'explore', isList: v === 'explore' && !s.sel, isItem: v === 'explore' && !!s.sel && !!g, oneC: v === 'explore' && s.sel && g ? 'one' : s.near && s.near.lot ? 'lot' : '', ptop: this.full() ? '88px' : '92px', scaleO: v === 'home' ? 0 : 1,
-      n: { b: g ? g.boxes.length : 52, d: g ? g.deals.length : 12, w: g && g.people || 24 }, satOn: s.sat, mapOn: !s.sat, setSat: set({ sat: true }), setMap: set({ sat: false }), L: s.L, togB: tog('b'), togW: tog('w'), togD: tog('d'), call: s.call, tip: s.tip,
+      n: { b: g ? g.boxes.length : 52, d: g ? g.deals.length : 12, w: g && g.people || 24 }, satOn: s.sat, mapOn: !s.sat, setSat: set({ sat: true }), setMap: set({ sat: false }), L: s.L, togB: tog('b'), togW: tog('w'), togD: tog('d'), tip: s.tip,
       q: s.q, onQ: (e) => { const q = e.target.value; this.setState({ q, qo: true, geoS: [], adr: '' }); if (q.trim().length > 1) window.LM.geocode(q).then((l) => { if (l && this.alive && this.state.q === q) this.setState({ geoS: l }); }); }, onQFocus: () => { window.LM.index(); this.setState({ qo: true }); }, onQBlur: () => setTimeout(() => this.alive && this.setState({ qo: false }), 140), onQKey: (e) => { if (e.key === 'Enter') { const f = this.sugs(s.q)[0]; if (f) { f.on(); e.target.blur(); } } if (e.key === 'Escape') { this.setState({ qo: false }); e.target.blur(); } }, showSug: s.qo && !!g, sug: s.qo && g ? this.sugs(s.q) : [],
       openMap: () => this.setView('explore'), closeMap: () => this.setView('home'), startPost: () => this.post0(), closePost: () => this.setView(this.full() ? 'explore' : 'home'),
       title, sub, crumb, back: () => this.back(), tabs: { b: s.tab === 'b', d: s.tab === 'd', w: s.tab === 'w' }, tabB: set({ tab: 'b' }), tabD: set({ tab: 'd' }), tabW: set({ tab: 'w' }), cnt: { b: B.length, d: D.length, w: A.length }, rows, chips, hasRow: chips.length > 0 || (s.tab === 'b' && !s.sel && v === 'explore'), hdc: s.st || s.near ? '' : 'us', bt: s.bt, btc: s.bt ? 'on' : '', types: g ? [...new Set(g.boxes.map((b) => this.typeOf(b)))].sort().map((t) => ({ key: t, v: t })) : [], onType: (e) => this.setState({ bt: e.target.value }), dem: s.dem, togDem: () => { this.setState({ dem: !s.dem }); if (!s.dem && this.map.getZoom() > 7.5) { this.setState({ st: null, cty: null, sel: null }); this.aim(); } }, footGo: () => (s.near && s.near.lot ? window.LM.flow.deal(s.near.lot) : s.tab === 'b' ? this.post0() : s.tab === 'd' ? window.LM.flow.deal(this.spotNow()) : window.LM.flow.turf(this.spotNow())), sheet: ['peek', 'half', 'tall'][s.sheet], grip: () => { if (Date.now() - (this.gripped || 0) > 300) this.setState({ sheet: s.sheet === 1 ? 2 : 1 }); }, gripDown: (e) => { const y = e.clientY, up = (q) => { removeEventListener('pointerup', up); const dy = q.clientY - y; if (Math.abs(dy) > 24) { this.gripped = Date.now(); this.setState({ sheet: this.clamp(this.state.sheet + (dy < 0 ? 1 : -1), 0, 2) }); } }; addEventListener('pointerup', up); }, empty, footC: s.near && s.near.lot || s.tab === 'd' ? 'lm-green' : s.tab === 'w' ? 'lm-violet' : 'lm-red', postLabel: s.near && s.near.lot ? 'Post this lot as a deal' : s.tab === 'd' ? 'Post a deal' : s.tab === 'w' ? 'Post where you wholesale' : s.cty ? 'Post a buy box in ' + this.county(s.cty.n) : 'Post your buy box',
       it: s.sel && g ? this.item(s.sel) : blank,
-      apnGo: () => window.LM.apn.open(s.q && window.LM.apn.like(s.q) ? { apn: s.q.trim() } : {}), showKey: v === 'explore', postDeal: () => window.LM.flow.deal(),
+      apnGo: () => window.LM.apn.open(s.q && window.LM.apn.like(s.q) ? { apn: s.q.trim() } : {}), showKey: v === 'explore', plus: (this.props.hero || 'a') === 'a', addOn: !!s.add, togAdd: (e) => { e.stopPropagation(); this.setState({ add: !s.add }); }, addBox: () => { this.setState({ add: false }); window.LM.flow.buy(); }, addDeal: () => { this.setState({ add: false }); window.LM.flow.deal(); }, addArea: () => { this.setState({ add: false }); window.LM.flow.turf(); },
       zoomIn: () => this.map && this.map.zoomIn({ duration: 320 }), zoomOut: () => this.map && this.map.zoomOut({ duration: 320 }), resetMap: () => { this.unmark(); this.setState({ st: null, cty: null, sel: null, pc: null }); this.aim(); }
     };
   }
@@ -1284,13 +1302,6 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
       h('canvas', { ref: v.canvasRef, "aria-hidden": "true", style: "position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 2" }),
       h('div', { ref: v.inboxRef, class: "lm-inbox", "aria-hidden": "true" }),
       v.isHome ? h('div', { class: "lm-veil", style: "position: absolute; inset: 0; pointer-events: none; background: linear-gradient(0deg, #0B1120 0%, rgba(11,17,32,0) 15%), linear-gradient(90deg, #0B1120 0%, rgba(11,17,32,.88) 20%, rgba(11,17,32,.5) 33%, rgba(11,17,32,0) 46%)" }) : null,
-      h('div', { ref: v.pulseRef, class: "lm-pulse", style: "opacity: 0" }, h('i', null), h('i', null)),
-      h('div', { ref: v.callRef, class: "lm-call lm-float", "aria-hidden": "true", style: "opacity: 0" }, 
-        h('div', { style: "display: flex; justify-content: space-between; align-items: center; font-size: 13px; line-height: 1.2; color: #94A3B8" }, 
-          h('span', { style: "display: inline-flex; align-items: center; gap: 8px; font-weight: 550; color: #F8FAFC" }, h('i', { class: "lm-g " + $(v.call?.g) }), $(v.call?.k)),
-          h('span', null, $(v.call?.d))),
-        h('div', { style: "margin-top: 11px; font-size: 18px; line-height: 1.2; font-weight: 600; font-stretch: 104%; letter-spacing: -.012em" }, $(v.call?.t)),
-        h('div', { class: "lm-num", style: "margin-top: 5px; font-size: 15px; line-height: 1.45; color: #CBD5E1" }, $(v.call?.a), h('br', null), $(v.call?.b))),
       h('div', { ref: v.tipRef, class: "lm-tip", style: "opacity: 0", "aria-hidden": "true" }, h('b', null, $(v.tip?.t)), h('span', null, $(v.tip?.s))),
       v.full ? h('header', { class: "lm-top", style: "position: absolute; left: 0; right: 0; top: 0; height: 68px; background: #0F172A; border-bottom: 1px solid #232E44; display: flex; align-items: center; gap: 36px; padding: 0 20px 0 24px; z-index: 7" }, 
           h('a', { href: "Main.dc.html", "aria-label": "LandMatch home", style: "display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: #F8FAFC" }, 
@@ -1317,6 +1328,20 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
           h('button', { class: "lm-tog", "aria-pressed": v.L?.w, onClick: v.togW }, h('i', { class: "lm-g w" }), "Wholesalers ", h('b', { class: "lm-hide-m" }, $(v.n?.w))),
           h('button', { class: "lm-tog", "aria-pressed": v.L?.d, onClick: v.togD }, h('i', { class: "lm-g d" }), "Deals ", h('b', { class: "lm-hide-m" }, $(v.n?.d))),
           h('span', { class: "lm-sep" }),
+          v.plus ? h('div', { class: "lm-add" }, 
+              h('button', { class: "lm-btn sm lm-ghost", "aria-haspopup": "true", "aria-expanded": v.addOn, onClick: v.togAdd }, 
+                h('svg', { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", "aria-hidden": "true" }, h('path', { d: "M12 5v14M5 12h14" })),
+                "Post"),
+              v.addOn ? h('div', { class: "lm-dropm lm-float up" }, 
+                  h('button', { onClick: v.addBox }, 
+                    h('i', { class: "lm-g b" }),
+                    h('span', null, h('b', null, "Your buy box"), h('small', null, "What you buy and where"))),
+                  h('button', { onClick: v.addDeal }, 
+                    h('i', { class: "lm-g d" }),
+                    h('span', null, h('b', null, "A deal"), h('small', null, "A lot for every buyer to see"))),
+                  h('button', { onClick: v.addArea }, 
+                    h('i', { class: "lm-g w" }),
+                    h('span', null, h('b', null, "Where you wholesale"), h('small', null, "Areas you’re marketing now")))) : null) : null,
           h('button', { class: "lm-btn sm lm-dark lm-open", onClick: v.openMap }, 
             "Open full map ",
             h('svg', { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" })))) : null,
@@ -1423,7 +1448,20 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-map", ref: v.rootRef,
           h('button', { class: "lm-tog", "aria-pressed": v.L?.d, onClick: v.togD }, h('i', { class: "lm-g d" }), "Deals"),
           h('button', { class: "lm-tog", "aria-pressed": v.dem, onClick: v.togDem }, h('i', { class: "lm-g h" }), "Demand map"),
           h('span', { class: "lm-sep lm-hide-m" }),
-          h('button', { class: "lm-btn sm lm-dark lm-hide-m", onClick: v.postDeal }, "Post a deal")) : null,
+          h('div', { class: "lm-add lm-hide-m" }, 
+            h('button', { class: "lm-btn sm lm-dark", "aria-haspopup": "true", "aria-expanded": v.addOn, onClick: v.togAdd }, 
+              h('svg', { width: "17", height: "17", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", "aria-hidden": "true" }, h('path', { d: "M12 5v14M5 12h14" })),
+              "Post on the map"),
+            v.addOn ? h('div', { class: "lm-dropm lm-float up" }, 
+                h('button', { onClick: v.addBox }, 
+                  h('i', { class: "lm-g b" }),
+                  h('span', null, h('b', null, "Your buy box"), h('small', null, "What you buy and where"))),
+                h('button', { onClick: v.addDeal }, 
+                  h('i', { class: "lm-g d" }),
+                  h('span', null, h('b', null, "A deal"), h('small', null, "A lot for every buyer to see"))),
+                h('button', { onClick: v.addArea }, 
+                  h('i', { class: "lm-g w" }),
+                  h('span', null, h('b', null, "Where you wholesale"), h('small', null, "Areas you’re marketing now")))) : null)) : null,
       v.showPanel ? h('div', { class: "lm-zoom lm-float" }, 
           h('button', { class: "lm-hide-s", "aria-label": "Zoom in", onClick: v.zoomIn }, 
             h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true" }, h('path', { d: "M12 5v14M5 12h14" }))),
@@ -1441,14 +1479,16 @@ return Component;
 /* ---------- Main ---------- */
 LM.C.Main = (() => {
 class Component extends DCLogic {
-  state = { role: (() => { try { return localStorage.getItem('lm2_side') === 'w' ? 'wholesaler' : 'buyer'; } catch (e) { return 'buyer'; } })(), view: 'home', go: null, menu: false, sell: false, bar: false, year: true, cut: 8000, acct: 0, geo: (typeof window !== 'undefined' && window.LM && window.LM.geo) || null };
-  componentDidMount() { this.alive = true; this.scr = () => { const b = scrollY > innerHeight * .72; if (b !== this.state.bar) this.setState({ bar: b }); }; addEventListener('scroll', this.scr, { passive: true }); this.hv = 'home'; addEventListener('popstate', () => { window.LM.pop(); const h = history.state; if (this.state.view === 'explore' && !(h && (h.map || h.fx))) this.setState({ view: 'home' }); }); addEventListener('click', (e) => { if (this.state.sell && !(e.target.closest && e.target.closest('.lm-drop, .lm-bottom, .lm-dropm'))) this.setState({ sell: false }); }); addEventListener('keydown', (e) => { if (e.key === 'Escape' && (this.state.sell || this.state.menu)) this.setState({ sell: false, menu: false }); }); if (window.LM.acct) window.LM.acct.on(() => this.alive && this.setState({ acct: this.state.acct + 1 })); }
+  state = { role: (() => { try { return localStorage.getItem('lm2_side') === 'w' ? 'wholesaler' : 'buyer'; } catch (e) { return 'buyer'; } })(), view: 'home', go: null, menu: false, sell: false, bar: false, year: true, cut: 8000, acct: 0, hero: (() => { try { const m = /[?&]v=([abc])\b/i.exec(location.search); return m ? m[1].toLowerCase() : 'a'; } catch (e) { return 'a'; } })(), pick: (() => { try { return /[?&]v=/.test(location.search); } catch (e) { return false; } })(), geo: (typeof window !== 'undefined' && window.LM && window.LM.geo) || null };
+  componentDidMount() { this.alive = true; this.scr = () => { const b = scrollY > innerHeight * .72; if (b !== this.state.bar) this.setState({ bar: b }); }; addEventListener('scroll', this.scr, { passive: true }); this.hv = 'home'; this.fitWord(); addEventListener('resize', () => this.fitWord()); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => this.fitWord()); addEventListener('popstate', () => { window.LM.pop(); const h = history.state; if (this.state.view === 'explore' && !(h && (h.map || h.fx))) this.setState({ view: 'home' }); }); addEventListener('click', (e) => { if (this.state.sell && !(e.target.closest && e.target.closest('.lm-drop, .lm-bottom, .lm-dropm'))) this.setState({ sell: false }); }); addEventListener('keydown', (e) => { if (e.key === 'Escape' && (this.state.sell || this.state.menu)) this.setState({ sell: false, menu: false }); }); if (window.LM.acct) window.LM.acct.on(() => this.alive && this.setState({ acct: this.state.acct + 1 })); }
+  /* the white box takes the width of the word it shows */
+  fitWord() { const i = this.state.role === 'wholesaler' ? 1 : 0; document.querySelectorAll('.lm-flip .w').forEach((w) => { const b = w.children[i]; if (b && b.offsetWidth) w.style.width = Math.ceil(b.getBoundingClientRect().width + .5) + 'px'; }); }
   find() { this.setState({ view: 'explore' }); this.up(); }
   /* opens one thing that was just posted */
   show(k, id) { const g = window.LM.geo, l = { b: g.boxes, d: g.deals, w: g.areas }[k] || [], i = l.findIndex((q) => (k === 'w' ? q.owner : q.id) === id); this.setState({ view: 'explore', geo: g }); this.up(); const m = window.LM.map; m.setView('explore', false, i >= 0); if (i >= 0) m.select(k, i); }
   componentWillUnmount() { this.alive = false; }
   data(g) { this.setState({ geo: g }); }
-  componentDidUpdate(prev) { const v = this.state.view, h = history.state; if (this.hv !== v) { this.hv = v; if (v === 'explore' && !(h && h.map)) window.LM.push({ map: 1 }); else if (v === 'home' && h && h.map) window.LM.back(); } if (prev && prev.role !== this.props.role && this.props.role) this.setState({ role: this.props.role }); }
+  componentDidUpdate(prev) { if (this.rw !== this.state.role + this.state.hero) { this.rw = this.state.role + this.state.hero; this.fitWord(); } const v = this.state.view, h = history.state; if (this.hv !== v) { this.hv = v; if (v === 'explore' && !(h && h.map)) window.LM.push({ map: 1 }); else if (v === 'home' && h && h.map) window.LM.back(); } if (prev && prev.role !== this.props.role && this.props.role) this.setState({ role: this.props.role }); }
   fits(b, a, p) { return (b.a == null || a >= b.a) && (b.b == null || a <= b.b) && (b.$ == null || (b.u === 'a' ? p / a <= b.$ : p <= b.$)); }
   up() { if (innerWidth <= 760) { scrollTo({ top: 0, behavior: 'instant' }); return; } if (this.hero && this.hero.scrollIntoView) this.hero.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   plate(a) {
@@ -1477,7 +1517,7 @@ class Component extends DCLogic {
     return {
       again: (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'instant' }); if (window.LM && window.LM.map && window.LM.map.replay) window.LM.map.replay(); },
       live: { b: g ? g.boxes.length : 52, w: g && g.people || 24, d: g ? g.deals.length : 12 }, yes: true, heroRef: (el) => { this.hero = el; }, view: s.view, role: s.role, go: s.go, viewChange: (v) => this.setState({ view: v }),
-      is: { buyer: s.role === 'buyer', wholesaler: s.role === 'wholesaler', realtor: s.role === 'realtor' }, buySide: s.role !== 'wholesaler', sw: s.sw || '', asBuyer: role('buyer'), asWholesaler: role('wholesaler'), asRealtor: role('realtor'),
+      is: { buyer: s.role === 'buyer', wholesaler: s.role === 'wholesaler', realtor: s.role === 'realtor' }, hero: s.hero, hA: s.hero === 'a', hB: s.hero === 'b', hC: s.hero === 'c', pick: s.pick && home, picks: [['a', 'Dos botones'], ['b', 'Dos tarjetas'], ['c', 'Palabra que gira']].map(([k, t]) => ({ k: k.toUpperCase(), t, on: s.hero === k, go: () => { this.setState({ hero: k }); try { history.replaceState(history.state, '', '?film=0&v=' + k); } catch (e) {} } })), buySide: s.role !== 'wholesaler', sb: s.role !== 'wholesaler' ? 'on' : '', ss: s.role === 'wholesaler' ? 'on' : '', fl: (s.role === 'wholesaler' ? 's' : 'b') + (s.sw ? '' : ' hint'), flip: role(s.role === 'wholesaler' ? 'buyer' : 'wholesaler'), flipL: s.role === 'wholesaler' ? 'I’m selling land. Change to buying' : 'I’m buying land. Change to selling', asBuyer: role('buyer'), asWholesaler: role('wholesaler'), asRealtor: role('realtor'),
       copyO: home ? 1 : 0, copyV: home ? 'visible' : 'hidden', copyT: home ? 'none' : 'translateX(-40px)', copyD: home ? '0s' : '.4s',
       post: go(() => F.buy()), sendDeal: go(() => F.send()), postDeal: go(() => F.deal()), postMap: go(() => F.turf()), login: go(() => A.need({ mode: 'login' })), inbox: go(() => window.LM.desk.open('chat')), mine: go(() => window.LM.desk.open('posts')), out: !me, me: me ? { on: true, n: A.unread ? (A.unread > 9 ? '9+' : A.unread) : '', lab: A.unread ? 'Messages, ' + A.unread + ' new' : 'Messages', i: window.LM.initials(A.name()), im: A.img(), c: A.lim().pro ? 'pro' : A.prof.role === 'wholesaler' ? 'wh' : 'free' } : { on: false, n: '', lab: '', i: '', im: '', c: '' }, sell: s.sell, toggleSell: (e) => { e.stopPropagation(); this.setState({ sell: !s.sell, menu: false }); }, closeSell: () => this.setState({ sell: false }), menu: s.menu, toggleMenu: () => this.setState({ menu: !s.menu, sell: false }), closeMenu: () => this.setState({ menu: false }), barOn: s.bar && home ? 'on' : '', explore: view('explore'), ...this.people(), allDeals: view('explore'), seeDeals: () => { view('explore')(); window.LM.map.setView('explore', false); window.LM.map.setState({ tab: 'd', sheet: 1 }); },
       statesN: order.length || 13, plates: g ? order.slice(0, 6).map((a) => this.plate(a)) : [], more: rest.length ? rest.slice(0, -1).join(', ') + ' and ' + rest[rest.length - 1] : 'seven more states',
@@ -1547,12 +1587,9 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "backgr
             v.me?.on ? h('button', { class: "lm-btn lm-ghost", onClick: v.mine }, "Your account and posts") : null) : null),
       h('section', { id: "top", ref: v.heroRef, class: "lm-hero", "data-view": v.view, "aria-label": "LandMatch map", style: "position: relative; height: clamp(640px, 100vh, 836px); margin-top: -77px" }, 
         h('div', { class: "lm-heromap", style: "position: absolute; inset: 0" }, 
-          h(LM.C.LandMap, { chrome: "none", view: v.view, audience: v.role, go: v.go, viewChange: v.viewChange })),
+          h(LM.C.LandMap, { chrome: "none", view: v.view, audience: v.role, hero: v.hero, go: v.go, viewChange: v.viewChange })),
         h('div', { class: "lm-herocopy", style: "position: absolute; left: max(56px, calc(50% - 664px)); bottom: 146px; width: 480px; opacity: " + $(v.copyO) + "; visibility: " + $(v.copyV) + "; transform: " + $(v.copyT) + "; transition: opacity .4s ease, transform .6s cubic-bezier(.22,.8,.2,1), visibility 0s linear " + $(v.copyD) }, 
-          h('div', { class: "lm-who", role: "group", "aria-label": "What do you do?" }, 
-            h('button', { "aria-pressed": v.buySide, onClick: v.asBuyer }, h('i', { class: "lm-g b" }), "I’m buying land"),
-            h('button', { "aria-pressed": v.is?.wholesaler, onClick: v.asWholesaler }, h('i', { class: "lm-g w" }), "I’m selling land")),
-          v.buySide ? h('div', { class: "lm-side " + $(v.sw) }, 
+          v.hA ? h('div', { class: "hv" }, 
               h('h1', { class: "lm-h1" }, 
                 h('span', { class: "ln" }, 
                   h('span', { style: "--i: 0" }, 
@@ -1561,42 +1598,97 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "backgr
                     h('span', null, h('em', null, "Off-market deals"), " come to you."))),
                 " "),
               h('p', { class: "lm-lead" }, 
-                "Wholesalers across the US see exactly what you buy and send you the lots that match. Free to post."),
-              h('div', { class: "lm-cta" }, 
-                h('button', { class: "lm-btn lm-red", onClick: v.post }, "Post your buy box"),
-                h('button', { class: "lm-btn lm-ghost", onClick: v.seeDeals }, $("See " + $(v.live?.d) + " deals")))) : null,
-          v.is?.wholesaler ? h('div', { class: "lm-side " + $(v.sw) }, 
+                "Buyers post exactly what they want. Wholesalers send them the lots that match. Free to start."),
+              h('div', { class: "lm-two" }, 
+                h('button', { class: "a", onClick: v.post }, 
+                  h('span', null, h('b', null, "Post your buy box"), h('small', null, "For buyers")),
+                  h('svg', { class: "go", width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" }))),
+                h('button', { class: "z", onClick: v.sendDeal }, 
+                  h('span', null, h('b', null, "Send a deal"), h('small', null, "For wholesalers")),
+                  h('svg', { class: "go", width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" })))),
+              h('button', { class: "lm-proof lm-num", onClick: v.explore }, 
+                v.hasFaces ? h('span', { class: "lm-stack" }, 
+                    (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), h('img', { src: f.im, alt: "" }))))) : null,
+                h('span', null, 
+                  h('b', null, $($(v.live?.b) + " live buy boxes")),
+                  h('small', null, $($(v.live?.w) + " wholesalers, " + $(v.live?.d) + " deals"))))) : null,
+          v.hB ? h('div', { class: "hv" }, 
+              h('h1', { class: "lm-h1" }, 
+                h('span', { class: "ln" }, 
+                  h('span', { style: "--i: 0" }, h('span', null, "Land deals,"), " ", h('span', null, h('em', null, "matched.")))),
+                " "),
+              h('div', { class: "lm-doors" }, 
+                h('article', null, 
+                  h('p', { class: "k" }, h('i', { class: "lm-g b" }), "Buyers"),
+                  h('h2', null, "Post what you want. Deals come to you."),
+                  h('button', { class: "lm-btn lm-red", onClick: v.post }, "Post your buy box"),
+                  h('button', { class: "t", onClick: v.seeDeals }, $("See " + $(v.live?.d) + " deals"))),
+                h('article', null, 
+                  h('p', { class: "k" }, h('i', { class: "lm-g w" }), "Wholesalers"),
+                  h('h2', null, "Send your lots to buyers who want them."),
+                  h('button', { class: "lm-btn lm-white", onClick: v.sendDeal }, "Send a deal"),
+                  h('button', { class: "t", onClick: v.postDeal }, "Post a deal"),
+                  h('button', { class: "t", onClick: v.postMap }, "Post where you wholesale"))),
+              h('button', { class: "lm-proof lm-num", onClick: v.explore }, 
+                v.hasFaces ? h('span', { class: "lm-stack" }, 
+                    (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), h('img', { src: f.im, alt: "" }))))) : null,
+                h('span', null, 
+                  h('b', null, $($(v.live?.b) + " live buy boxes")),
+                  h('small', null, $($(v.live?.w) + " wholesalers, " + $(v.live?.d) + " deals"))))) : null,
+          v.hC ? h('div', { class: "hv" }, 
               h('h1', { class: "lm-h1" }, 
                 h('span', { class: "ln" }, 
                   h('span', { style: "--i: 0" }, 
-                    h('span', null, "Got land to sell?"),
+                    h('span', { class: "iam" }, 
+                      "I’m ",
+                      h('button', { class: "lm-flip " + $(v.fl), type: "button", "aria-label": v.flipL, onClick: v.flip }, 
+                        h('span', { class: "w", "aria-hidden": "true" }, h('b', null, "buying"), h('b', null, "selling")),
+                        h('svg', { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                          h('path', { d: "M7.500 9.500L12 5l4.500 4.500M7.500 14.500L12 19l4.500-4.500" }))),
+                      " land."),
                     " ",
-                    h('span', null, h('em', null, "Send it to buyers"), " who want it."))),
+                    h('span', { class: "lm-alt" }, 
+                      h('span', { class: v.sb }, h('em', null, "Off-market deals"), " come to you."),
+                      h('span', { class: v.ss }, h('em', null, "Send it to buyers"), " who want it.")))),
                 " "),
-              h('div', { class: "lm-do" }, 
-                h('button', { class: "top", onClick: v.sendDeal }, 
-                  h('svg', { class: "s", width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
-                    h('path', { d: "M21 3L10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z" })),
-                  h('span', null, h('b', null, "Send a deal"), h('small', null, "Straight to the buyers you pick")),
-                  h('svg', { class: "go", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" }))),
-                h('button', { onClick: v.postDeal }, 
-                  h('svg', { class: "d", width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
-                    h('path', { d: "M12 21.500s7.500-6.600 7.500-12a7.500 7.500 0 0 0-15 0c0 5.400 7.500 12 7.500 12z" }),
-                    h('path', { d: "M12 6.300v6.400M8.800 9.500h6.400" })),
-                  h('span', null, h('b', null, "Post a deal"), h('small', null, "On the map, for every buyer to see")),
-                  h('svg', { class: "go", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" }))),
-                h('button', { onClick: v.postMap }, 
-                  h('svg', { class: "w", width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
-                    h('circle', { cx: "12", cy: "12", r: "8.800", "stroke-dasharray": "3.700 2.830" }),
-                    h('circle', { cx: "12", cy: "12", r: "2.600", fill: "currentColor", stroke: "none" })),
-                  h('span', null, h('b', null, "Post where you wholesale"), h('small', null, "Show where you’re marketing now")),
-                  h('svg', { class: "go", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" }))))) : null,
-          h('button', { class: "lm-proof lm-num", onClick: v.explore }, 
-            v.hasFaces ? h('span', { class: "lm-stack" }, 
-                (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), h('img', { src: f.im, alt: "" }))))) : null,
-            h('span', null, 
-              h('b', null, $($(v.live?.b) + " live buy boxes")),
-              h('small', null, $($(v.live?.w) + " wholesalers, " + $(v.live?.d) + " deals")))))),
+              h('div', { class: "lm-alt sd" }, 
+                h('div', { class: v.sb }, 
+                  h('p', { class: "lm-lead" }, 
+                    "Wholesalers across the US see exactly what you buy and send you the lots that match. Free to post."),
+                  h('div', { class: "lm-cta" }, 
+                    h('button', { class: "lm-btn lm-red", onClick: v.post }, "Post your buy box"),
+                    h('button', { class: "lm-btn lm-ghost", onClick: v.seeDeals }, $("See " + $(v.live?.d) + " deals"))),
+                  h('button', { class: "lm-proof lm-num", onClick: v.explore }, 
+                    v.hasFaces ? h('span', { class: "lm-stack" }, 
+                        (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), h('img', { src: f.im, alt: "" }))))) : null,
+                    h('span', null, 
+                      h('b', null, $($(v.live?.b) + " live buy boxes")),
+                      h('small', null, $($(v.live?.w) + " wholesalers, " + $(v.live?.d) + " deals"))))),
+                h('div', { class: v.ss }, 
+                  h('div', { class: "lm-do" }, 
+                    h('button', { class: "top", onClick: v.sendDeal }, 
+                      h('svg', { class: "s", width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                        h('path', { d: "M21 3L10.500 13.500M21 3l-6.500 18-4-7.500L3 9.500z" })),
+                      h('span', null, h('b', null, "Send a deal"), h('small', null, "Straight to the buyers you pick")),
+                      h('svg', { class: "go", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" }))),
+                    h('button', { onClick: v.postDeal }, 
+                      h('svg', { class: "d", width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                        h('path', { d: "M12 21.500s7.500-6.600 7.500-12a7.500 7.500 0 0 0-15 0c0 5.400 7.500 12 7.500 12z" }),
+                        h('path', { d: "M12 6.300v6.400M8.800 9.500h6.400" })),
+                      h('span', null, h('b', null, "Post a deal"), h('small', null, "On the map for every buyer")),
+                      h('svg', { class: "go", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" }))),
+                    h('button', { onClick: v.postMap }, 
+                      h('svg', { class: "w", width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                        h('circle', { cx: "12", cy: "12", r: "8.800", "stroke-dasharray": "3.700 2.830" }),
+                        h('circle', { cx: "12", cy: "12", r: "2.600", fill: "currentColor", stroke: "none" })),
+                      h('span', null, h('b', null, "Post where you wholesale"), h('small', null, "Where you’re marketing now")),
+                      h('svg', { class: "go", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h('path', { d: "M5 12h14M13 6l6 6-6 6" })))),
+                  h('button', { class: "lm-proof lm-num", onClick: v.explore }, 
+                    v.hasFaces ? h('span', { class: "lm-stack" }, 
+                        (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), h('img', { src: f.im, alt: "" }))))) : null,
+                    h('span', null, 
+                      h('b', null, $($(v.live?.b) + " live buy boxes")),
+                      h('small', null, $($(v.live?.w) + " wholesalers, " + $(v.live?.d) + " deals"))))))) : null)),
       h('section', { id: "buyers", class: "lm-sec lm-buyers" }, 
         h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
           h('div', { class: "lm-headrow", style: "display: flex; justify-content: space-between; align-items: flex-end; gap: 40px" }, 
@@ -1687,10 +1779,12 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "backgr
                   h('g', { transform: "translate(62 196)" }, 
                     h('circle', { r: "10", fill: "#38BDF8", "fill-opacity": ".22" }),
                     h('circle', { r: "5.500", fill: "#38BDF8", stroke: "#0B1120", "stroke-width": "1.8" })),
-                  h('g', { transform: "translate(177.0 85.4) scale(0.1949) translate(-75 -125)" }, 
-                    h('path', { d: "M193,435 C170,395 85,330 85,243 A108,108 0 1 1 301,243 C301,330 216,395 193,435 Z", fill: "#9445EE", stroke: "#0B1120", "stroke-width": "12" }),
-                    h('circle', { cx: "193", cy: "243", r: "74", fill: "#0B1120", "fill-opacity": ".55" }),
-                    h('polygon', { points: "140,188 195,174 210,196 240,207 270,252 232,320 185,338 125,300 121,265 140,240", transform: "translate(77 97) scale(.6)", fill: "none", stroke: "#FFFFFF", "stroke-width": "16", "stroke-linejoin": "round" })),
+                  h('g', { transform: "translate(200 134)" }, 
+                    h('circle', { r: "24", fill: "#0B1120" }),
+                    h('circle', { r: "22", fill: "#9B45F5" }),
+                    h('circle', { r: "18.500", fill: "#fff" }),
+                    h('circle', { r: "16.500", fill: "#4E1C92" }),
+                    h('polygon', { points: "140,188 195,174 210,196 240,207 270,252 232,320 185,338 125,300 121,265 140,240", transform: "scale(.1) translate(-196 -256)", fill: "none", stroke: "#FFFFFF", "stroke-width": "17", "stroke-linejoin": "round" })),
                   h('g', { transform: "translate(200 176)" }, 
                     h('rect', { x: "-66", y: "-14", width: "132", height: "29", rx: "14.500", fill: "#FFFFFF" }),
                     h('text', { x: "0", y: "5", "text-anchor": "middle", "font-family": "DM Sans, sans-serif", "font-size": "13.500", "font-weight": "700", fill: "#0B1120" }, "I’m marketing here")))),
@@ -1741,9 +1835,10 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "backgr
                   h('path', { d: "M15344 9810l106-8l34-2l23 54l0 21l13 7l-1 16l18 4l6 11l-15 22l4 15l-13 27l-49 7l-42 5l-2-21l-146 20l12-15l-9-10l3-16l14-2l12-25l-10-35l23-25l15-2l12-15z", fill: "#E11D48", "fill-opacity": ".24", stroke: "#E11D48", "stroke-width": "1.8", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" })),
                 h('span', { style: "position: absolute; left: 50%; top: 44%; width: 0; height: 0" }, 
                   h('span', { class: "lm-pulse", style: "left: 0; top: 0" }, h('i', null), h('i', null)),
-                  h('svg', { width: "34", height: "46", viewBox: "77 127 232 316", "aria-hidden": "true", style: "position: absolute; left: -17px; top: -45px; filter: drop-shadow(0 6px 8px rgba(0,0,0,.32))" }, 
-                    h('path', { d: "M193,435 C170,395 85,330 85,243 A108,108 0 1 1 301,243 C301,330 216,395 193,435 Z", fill: "#E11D48", stroke: "#FFFFFF", "stroke-width": "13" }),
-                    h('circle', { cx: "193", cy: "243", r: "38", fill: "#FFFFFF" }))),
+                  h('svg', { width: "32", height: "32", viewBox: "0 0 32 32", "aria-hidden": "true", style: "position: absolute; left: -16px; top: -16px" }, 
+                    h('circle', { cx: "16", cy: "16", r: "15.500", fill: "#0B1120" }),
+                    h('circle', { cx: "16", cy: "16", r: "14", fill: "#fff" }),
+                    h('circle', { cx: "16", cy: "16", r: "11", fill: "#FF2A47" }))),
                 h('div', { class: "lm-float", style: "position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 14px 16px 15px; border-radius: 10px" }, 
                   h('div', { style: "font-size: 17px; font-weight: 600; font-stretch: 104%; letter-spacing: -.012em; line-height: 1.25" }, "Madison County, FL"),
                   h('div', { style: "margin-top: 3px; font-size: 15px; line-height: 1.4; color: #CBD5E1" }, "1–5 acres, up to $20,000, cash"))),
@@ -1889,9 +1984,13 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "backgr
           h('div', { class: "pr-top" }, 
             h('h2', { class: "lm-h2" }, "One good deal pays for years of Pro."),
             h('div', { class: "pr-sw" }, 
-              h('div', { class: "lm-who", role: "group", "aria-label": "What do you do?" }, 
-                h('button', { "aria-pressed": v.buySide, onClick: v.asBuyer }, h('i', { class: "lm-g b" }), "I’m buying land"),
-                h('button', { "aria-pressed": v.is?.wholesaler, onClick: v.asWholesaler }, h('i', { class: "lm-g w" }), "I’m selling land")),
+              h('p', { class: "pr-iam" }, 
+                "I’m ",
+                h('button', { class: "lm-flip " + $(v.fl), type: "button", "aria-label": v.flipL, onClick: v.flip }, 
+                  h('span', { class: "w", "aria-hidden": "true" }, h('b', null, "buying"), h('b', null, "selling")),
+                  h('svg', { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                    h('path', { d: "M7.500 9.500L12 5l4.500 4.500M7.500 14.500L12 19l4.500-4.500" }))),
+                " land"),
               h('div', { class: "lm-who", role: "group", "aria-label": "How you pay" }, 
                 h('button', { "aria-pressed": v.yearly, onClick: v.setYear }, "Yearly", h('em', null, "50% off")),
                 h('button', { "aria-pressed": v.monthly, onClick: v.setMonth }, "Monthly")))),
@@ -2101,11 +2200,14 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "backgr
               h('svg', { class: "w", width: "19", height: "19", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
                 h('circle', { cx: "12", cy: "12", r: "8.800", "stroke-dasharray": "3.700 2.830" }),
                 h('circle', { cx: "12", cy: "12", r: "2.600", fill: "currentColor", stroke: "none" })),
-              h('span', null, h('b', null, "Post where you wholesale"), h('small', null, "Show buyers where you’re marketing now"))))) : null);
+              h('span', null, h('b', null, "Post where you wholesale"), h('small', null, "Show buyers where you’re marketing now"))))) : null,
+      v.pick ? h('div', { class: "lm-pick", role: "group", "aria-label": "Opciones de portada" }, 
+          h('span', null, "Portada"),
+          (v.picks || []).map((p, i) => h(F, { key: p.key ?? i }, h('button', { "aria-pressed": p.on, onClick: p.go }, h('b', null, $(p.k)), h('small', null, $(p.t)))))) : null);
 return Component;
 })();
 })();
 /* start: saved copy first, live records as soon as they arrive */
 (async () => { const LM = window.LM, box = document.getElementById('page'), j = (u) => fetch(u).then((r) => r.json()); const live = LM.live().catch((e) => { console.warn('live data not available', e.message); return null; });
-  const [geo, land] = await Promise.all([j('assets/land.json?v=2fdbbd74'), j('assets/world.json?v=0c5a707d').catch(() => null)]); LM.land = land; const quick = await Promise.race([live, new Promise((r) => setTimeout(() => r(0), 1800))]); LM.geo = quick ? { ...geo, ...quick } : geo; box.textContent = ''; preact.render(preact.h(LM.C.Main, { ref: (m) => { LM.main = m; } }), box); LM.up = true; LM.acct.boot(); if (window.LMq) { const q = window.LMq, F = LM.flow; if (/where you wholesale|marketing area/i.test(q)) F.turf(); else if (/post your/i.test(q)) F.buy(); else if (/send a deal/i.test(q)) F.send(); else if (/post a deal/i.test(q)) F.deal(); else if (/^log in/i.test(q)) LM.acct.need({ mode: 'login' }); else if (/m selling land/i.test(q)) LM.main.setState({ role: 'wholesaler' }); else if (/^sell land/i.test(q)) LM.main.setState({ sell: true }); }
+  const [geo, land] = await Promise.all([j('assets/land.json?v=2fdbbd74'), j('assets/world.json?v=0c5a707d').catch(() => null)]); LM.land = land; const quick = await Promise.race([live, new Promise((r) => setTimeout(() => r(0), 1800))]); LM.geo = quick ? { ...geo, ...quick } : geo; box.textContent = ''; preact.render(preact.h(LM.C.Main, { ref: (m) => { LM.main = m; } }), box); LM.up = true; LM.acct.boot(); if (window.LMq) { const q = window.LMq, F = LM.flow; if (/where you wholesale|marketing area/i.test(q)) F.turf(); else if (/post your/i.test(q)) F.buy(); else if (/send a deal/i.test(q)) F.send(); else if (/post a deal/i.test(q)) F.deal(); else if (/^log in/i.test(q)) LM.acct.need({ mode: 'login' }); else if (/^buyingselling$/i.test(q)) LM.main.setState({ role: LM.main.state.role === 'wholesaler' ? 'buyer' : 'wholesaler', sw: 'in' }); else if (/^sell land/i.test(q)) LM.main.setState({ sell: true }); }
   if (!quick) { const l = await live; if (l) { while (LM.map && LM.map.film) await new Promise((r) => setTimeout(r, 400)); LM.geo = { ...geo, ...l }; LM.main.data(LM.geo); if (LM.map && LM.map.ready) LM.map.load(LM.geo); } } })();

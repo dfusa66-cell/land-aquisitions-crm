@@ -22,7 +22,7 @@ LM.tilesOf = (o) => [['APN', o.apn], ['Zoning', o.zoning], ['Closing', o.close],
 
 /* the lot from above, a few lots wide, with the pin in the middle (USGS imagery) */
 LM.aerial = (at, acres, w = 760, h = 430) => { const [x, y] = at, m = Math.min(5200, Math.max(560, 5 * Math.sqrt((+acres || 2) * 4047))), dx = m / (222640 * Math.cos(y * Math.PI / 180)), dy = m * h / w / 221800; return 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export?bbox=' + [x - dx, y - dy, x + dx, y + dy].map((v) => v.toFixed(5)).join(',') + `&bboxSR=4326&imageSR=3857&size=${w},${h}&format=jpg&f=image`; };
-LM.pin = '<svg class="dl-pin" viewBox="0 0 32 42" width="32" height="42" aria-hidden="true"><path d="M16 41C12 34 2 26 2 16a14 14 0 0 1 28 0c0 10-10 18-14 25z" fill="#10B981" stroke="#fff" stroke-width="2.6"/><circle cx="16" cy="16" r="5.200" fill="#fff"/></svg>';
+LM.pin = '<svg class="dl-pin" viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="#0A1020"/><circle cx="15" cy="15" r="13" fill="#fff"/><circle cx="15" cy="15" r="10" fill="#12B981"/><circle cx="15" cy="15" r="3" fill="#fff"/></svg>';
 
 /* o: price, acres, place, photos, at, tiles, tags, text, label. x.foot goes at the end */
 LM.dealCard = (o, x = {}) => {
