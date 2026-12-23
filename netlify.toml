@@ -25,6 +25,150 @@
   to = "/deal.html"
   status = 200
 
+# the written pages: new look here, words read from landmatchusa.com
+[[redirects]]
+  from = "/raw/blog/*"
+  to = "https://landmatchusa.com/blog/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/blog/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/land-buyers/*"
+  to = "https://landmatchusa.com/land-buyers/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/land-buyers/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/compare/*"
+  to = "https://landmatchusa.com/compare/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/compare/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/about/*"
+  to = "https://landmatchusa.com/about/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/about/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/for-wholesalers/*"
+  to = "https://landmatchusa.com/for-wholesalers/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/for-wholesalers/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/land-for-builders/*"
+  to = "https://landmatchusa.com/land-for-builders/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/land-for-builders/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/land-for-development/*"
+  to = "https://landmatchusa.com/land-for-development/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/land-for-development/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/land-for-mobile-homes/*"
+  to = "https://landmatchusa.com/land-for-mobile-homes/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/land-for-mobile-homes/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/land-value/*"
+  to = "https://landmatchusa.com/land-value/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/land-value/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/sell-land/*"
+  to = "https://landmatchusa.com/sell-land/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/sell-land/*"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/terms"
+  to = "https://landmatchusa.com/terms"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/terms"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/privacy"
+  to = "https://landmatchusa.com/privacy"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/privacy"
+  to = "/read.html"
+  status = 200
+
+[[redirects]]
+  from = "/raw/affiliates"
+  to = "https://landmatchusa.com/affiliates"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/affiliates"
+  to = "/read.html"
+  status = 200
+
 [[headers]]
   for = "/assets/*"
   [headers.values]
