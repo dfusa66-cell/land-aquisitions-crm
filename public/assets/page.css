@@ -869,7 +869,7 @@ html{background:#040405!important}body{background:none!important}.lm-bg{position
   .lm .lm-go button:not(.p):not(.g):not(.v):not(.wh){background:rgba(24,26,30,.9)}
 }
 @container map (max-width:760px){
-  .lm-map.home .lm-veil{background:linear-gradient(0deg,#040405 0,rgba(4,4,5,.97) calc(var(--cg,200px) - 10px),rgba(4,4,5,.62) calc(var(--cg,200px) + 26px),rgba(4,4,5,0) calc(var(--cg,200px) + 92px))!important}
+  .lm-map.home .lm-veil{background:none!important}.lm-map.home .lm-veil::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#040405 0,rgba(4,4,5,.97) calc(var(--cg,200px) - 10px),rgba(4,4,5,.62) calc(var(--cg,200px) + 26px),rgba(4,4,5,0) calc(var(--cg,200px) + 92px));transition:transform .42s cubic-bezier(.3,.8,.25,1)}.lm-hero:has(.lm-alt.sd>[data-s=b].on) .lm-map.home .lm-veil::after{transform:translateY(44px)}
   .lm-veil::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#040405 0,rgba(4,4,5,.94) calc(var(--cb,210px) - 44px),rgba(4,4,5,0) calc(var(--cb,210px) + 30px));opacity:0;transition:opacity .7s}.near .lm-veil::before{opacity:1}
   .lm-map.home .lm-inbox{bottom:calc(var(--cg,200px) + 10px)!important}
 }
@@ -891,9 +891,10 @@ html{background:#040405!important}body{background:none!important}.lm-bg{position
 .lm-map.wz .mk.w.m .orb{transform:scale(1.75)!important}.lm-map.wz .mk.m:not(.w):not(.hv) .orb{opacity:.24}
 @container page (min-width:981px) and (max-width:1320px){.lm .lm-go:is(.two,.three) .k{height:48px;padding:0 16px;font-size:15px;gap:8px}.lm .lm-go:is(.two,.three) .p{height:48px;font-size:15px}.lm .lm-go .wh{height:48px;font-size:15px}}
 @container page (max-width:760px){.lm .lm-go.two{gap:8px}.lm .lm-go:is(.two,.three) .p{flex:1.42 1 0;height:54px;padding:0 12px 0 8px;font-size:16.5px;justify-content:center}.lm .lm-go:is(.two,.three) .k{flex:1 1 0;height:54px;padding:0 8px;font-size:16px;white-space:nowrap}.lm .lm-go:is(.two,.three) .k svg{display:none}}
-/* the faces: right under the buttons. A computer moves them down when the purple one comes in; on a phone they give it their place */
-@container page (min-width:761px){.lm .lm-herocopy button.lm-proof{transition:transform .5s cubic-bezier(.2,.8,.2,1)}.lm .lm-herocopy button.lm-proof.on{transform:translateY(-61px)}}@container page (min-width:981px) and (max-width:1320px){.lm .lm-herocopy button.lm-proof.on{transform:translateY(-58px)}}
-@container page (max-width:760px){.lm .lm-herocopy .lm-alt.sd{margin-top:auto}.lm .lm-go.three{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:8px}.lm .lm-go .wh{height:48px;font-size:16px}.lm .lm-go .wh .ctai{width:33px;height:33px;border-radius:11px}.lm .lm-herocopy button.lm-proof{order:4;align-self:flex-start;height:48px;margin:-48px 0 0!important;opacity:0;visibility:hidden;transition:opacity .16s,visibility 0s .16s}.lm .lm-herocopy button.lm-proof.on{opacity:1;visibility:visible;transition:opacity .34s .1s,visibility 0s .1s}}
+/* the faces: right under the paragraph, on both sides. On a phone the buttons rest at the bottom and rise together when the purple one comes in under them */
+@container page (min-width:761px){.lm .lm-herocopy button.lm-proof{margin-top:22px!important}.lm-herocopy .lm-alt.sd{margin-top:26px}.lm-herocopy .lm-alt.sd .lm-go{margin-top:0}}
+@container page (max-width:760px){.lm .lm-herocopy button.lm-proof{order:0;align-self:flex-start;min-height:28px;height:28px;margin:11px 0 0!important}.lm .lm-herocopy .lm-alt.sd{order:0;margin-top:auto}.lm .lm-go.three{gap:8px}.lm .lm-go .wh{height:48px;font-size:16px}.lm .lm-go .wh .ctai{width:33px;height:33px;border-radius:11px}
+  .lm .lm-herocopy .lm-alt.sd>*{transition:opacity .18s .1s,visibility 0s .28s,transform .42s cubic-bezier(.3,.8,.25,1)}.lm .lm-herocopy .lm-alt.sd>.on{transition:opacity .2s,visibility 0s,transform .42s cubic-bezier(.3,.8,.25,1)}.lm .lm-herocopy .lm-alt.sd>[data-s=b].on,.lm .lm-herocopy .lm-alt.sd>[data-s=s]:not(.on){transform:translateY(56px)}.lm .lm-herocopy .lm-alt.sd>[data-s=b]:not(.on){transform:none}}
 @container page (max-width:389px){.lm .lm-go:is(.two,.three) .p{padding:0 10px 0 7px;gap:8px;font-size:15.5px}.lm .lm-go:is(.two,.three) .p .ctai{width:31px;height:31px;border-radius:10px}.lm .lm-go:is(.two,.three) .p .ctai svg{width:26px;height:26px}.lm .lm-go:is(.two,.three) .k{padding:0 6px;font-size:15px}}.lm-alt.sd>div{min-width:0}
 @media (max-height:700px){@container page (max-width:760px){.lm .lm-herocopy .lm-pro{margin-top:9px;font-size:17px;line-height:1.35}}}
 
@@ -904,7 +905,6 @@ html{background:#040405!important}body{background:none!important}.lm-bg{position
 .lm .lm-h1.tri .tn{transition:visibility 0s .26s}.lm .lm-h1.tri.b .tn.b,.lm .lm-h1.tri.s .tn.s{transition:visibility 0s}.lm .lm-h1.tri .im{transition:none}.lm .lm-h1.tri .rs{transform:none;transition:opacity .16s .08s}.lm .lm-h1.tri.b .b .rs,.lm .lm-h1.tri.s .s .rs{transition:opacity .2s}
 .lm-alt.sd>*{transform:none;transition:opacity .18s .1s,visibility 0s .28s}.lm-alt.sd>.on{transition:opacity .2s,visibility 0s}.lm-alt:not(.sd)>*{transform:none;transition:opacity .13s,visibility 0s .13s}.lm-alt:not(.sd)>.on{transition:opacity .24s .07s,visibility 0s .07s}
 .lm .lm-pb>.lm-postb{transition:opacity .18s .1s,visibility 0s .28s,filter .2s}.lm .lm-pb>.lm-postb.on{transition:opacity .2s,visibility 0s,filter .2s}
-@container page (max-width:760px){.lm .lm-herocopy button.lm-proof{transition:opacity .18s .06s,visibility 0s .24s}.lm .lm-herocopy button.lm-proof.on{transition:opacity .22s,visibility 0s}}
 /* both sides use the same two columns, so the button you press stays where it was */
 .lm .lm-go:is(.two,.three){display:grid;grid-template-columns:208px 174px;justify-content:start}.lm .lm-go:is(.two,.three) .p{justify-content:center}
 @container page (min-width:981px) and (max-width:1320px){.lm .lm-go:is(.two,.three){grid-template-columns:196px 164px}}

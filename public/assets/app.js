@@ -1698,7 +1698,7 @@ class Component extends DCLogic {
   size() { const w = Math.max(2, this.root.clientWidth), h = Math.max(2, this.root.clientHeight); this.w = w; this.h = h; this.dpr = Math.min(2, window.devicePixelRatio || 1); if (this.narrow()) { const q = this.cb0 = this.words(), st = this.root.style; st.setProperty('--cb', q[0] + 'px'); st.setProperty('--cg', h - q[2] + 'px'); } }
   usa() { return [-124.7, 24.6, -67, 49.3]; }
   /* on a phone: where the text ends, where the line of buyers starts and where the buttons start */
-  words() { const c = document.querySelector('.lm-herocopy'), h = this.h; if (!c || !c.offsetHeight) return this.cb0 || [210, h - 240, h - 200]; const y = c.offsetTop, at = (q) => { const e = c.querySelector(q); return e ? [y + e.offsetTop, y + e.offsetTop + e.offsetHeight] : null; }, a = at('.lm-alt:not(.sd)'), g = at('.lm-alt.sd'), f = at('.lm-proof'); return [a ? a[1] : 210, g ? g[0] : f ? f[0] : h - 240, g ? g[0] : h - 200]; }
+  words() { const c = document.querySelector('.lm-herocopy'), h = this.h; if (!c || !c.offsetHeight) return this.cb0 || [210, h - 240, h - 200]; const y = c.offsetTop, at = (q) => { const e = c.querySelector(q); return e ? [y + e.offsetTop, y + e.offsetTop + e.offsetHeight] : null; }, a = at('.lm-alt:not(.sd)'), g = at('.lm-alt.sd'), f = at('.lm-proof'); return [f ? f[1] : a ? a[1] : 210, g ? g[0] - 4 : h - 240, g ? g[0] : h - 200]; }
   homePads() { const n = this.narrow(), w = this.w, h = this.h; const q = n && (this.cb0 || (this.cb0 = this.words())); return n ? { left: 10, right: 10, top: Math.min(h - 300, q[0] + 12), bottom: Math.max(92, h - q[1] + 4) } : w <= 980 ? { left: 20, right: 20, top: 20, bottom: 104 } : { left: Math.round(Math.min(w * .5, Math.max(56, w / 2 - 664) + 500)), right: 30, top: h < 800 ? 92 : 104, bottom: h < 800 ? 104 : 124 }; }
   pads() { if (this.state.view === 'home') return this.homePads(); const t = this.full() ? 68 : 76; return this.narrow() ? { left: 18, right: 18, top: 76, bottom: Math.round(this.h * .5 + 18) } : { left: (this.w <= 1080 ? 350 : 400) + 48, right: 76, top: t + 28, bottom: 108 }; }
   camOf(b, p, max) { const Y = (l) => .5 - Math.log(Math.tan(Math.PI / 4 + l * Math.PI / 360)) / (2 * Math.PI), y0 = Y(b[3]), y1 = Y(b[1]), aw = Math.max(80, this.w - p.left - p.right), ah = Math.max(80, this.h - p.top - p.bottom), zoom = Math.min(Math.log2(aw / (512 * (b[2] - b[0]) / 360)), Math.log2(ah / (512 * (y1 - y0))), max || 15), y = (y0 + y1) / 2; return { center: [(b[0] + b[2]) / 2, (2 * Math.atan(Math.exp((.5 - y) * 2 * Math.PI)) - Math.PI / 2) * 180 / Math.PI], zoom }; }
@@ -2425,6 +2425,10 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
           h('div', { class: "lm-alt" }, 
             h('p', { class: "lm-pro " + $(v.sb), "data-s": "b" }, "Post exactly what you’re looking for and get the best ", h('em', null, "off-market land deals"), " sent directly to you."),
             h('p', { class: "lm-pro s " + $(v.ss), "data-s": "s" }, "Put it in front of ", h('em', null, "buyers who already want land"), " in that county, and talk to them directly.")),
+          h('button', { class: "lm-proof lm-num", onClick: v.explore }, 
+            v.hasFaces ? h('span', { class: "lm-stack" }, 
+                (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), f.im ? h('img', { src: f.im, alt: "" }) : null)))) : null,
+            h('span', null, h('b', null, $($(v.live?.b) + " live buy boxes")), h('small', null, $("in " + $(v.statesN) + " states")))),
           h('div', { class: "lm-alt sd" }, 
             h('div', { class: v.sb, "data-s": "b" }, 
               h('div', { class: "lm-go two" }, 
@@ -2456,11 +2460,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                       h('circle', { class: "l", cx: "13.400", cy: "13.200", r: "6.200" }),
                       h('path', { class: "l", d: "M18 17.800l4.600 4.600" }),
                       h('circle', { cx: "13.400", cy: "13.200", r: "2.100", fill: "#fff" }))),
-                  "Post where you wholesale")))),
-          h('button', { class: "lm-proof lm-num " + $(v.sb), "data-s": "b", onClick: v.explore }, 
-            v.hasFaces ? h('span', { class: "lm-stack" }, 
-                (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), f.im ? h('img', { src: f.im, alt: "" }) : null)))) : null,
-            h('span', null, h('b', null, $($(v.live?.b) + " live buy boxes")), h('small', null, $("in " + $(v.statesN) + " states")))))),
+                  "Post where you wholesale")))))),
       h('div', { class: "hm-flow " + $(v.side) }, 
         h('section', { id: "buyers", class: "lm-sec lm-buyers" }, 
           h('div', { class: "lm-wrap", style: "max-width: 1440px; margin: 0 auto; padding: 0 56px" }, 
