@@ -316,19 +316,19 @@ body{margin:0;background:#050505;overflow-x:clip}
 .mk{--pc:#2BB3FF;--pi:#0B4C78;width:0;height:0}
 .mk.pro{--pc:#FF3B55;--pi:#93102C}.mk.w{--pc:#A65CFF;--pi:#4E1C92}.mk.d{--pc:#1FCB8E;--pi:#07573E}
 .mk>button,.mk>.bt{all:unset;position:absolute;left:0;top:0;width:0;height:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .3s}
-.mk .dot{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:var(--pc);box-shadow:0 0 0 1.5px #050506;transform:scale(0);transition:transform .3s cubic-bezier(.3,1.5,.5,1),opacity .2s}
+.mk .dot{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:var(--pc);box-shadow:0 0 0 1.5px #0A1122;transform:scale(0);transition:transform .3s cubic-bezier(.3,1.5,.5,1),opacity .2s}
 .mk .dot::after{content:"";position:absolute;inset:-10px;border-radius:50%}.mk.pro .dot{left:-8.5px;top:-8.5px;width:17px;height:17px}
-.mk .pin{position:absolute;left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;background:var(--pi);box-shadow:0 0 0 1.5px #050506,0 0 0 4.5px var(--pc),0 0 0 6px #050506;transform:translate(var(--hx,0),var(--hy,0)) scale(.3);opacity:0;visibility:hidden;transition:opacity .18s,transform .34s cubic-bezier(.3,1.5,.5,1),visibility .18s}
+.mk .pin{position:absolute;left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;background:var(--pi);box-shadow:0 0 0 1.5px #0A1122,0 0 0 4.5px var(--pc),0 0 0 6px #0A1122;transform:translate(var(--hx,0),var(--hy,0)) scale(.3);opacity:0;visibility:hidden;transition:opacity .18s,transform .34s cubic-bezier(.3,1.5,.5,1),visibility .18s}
 .mk .av{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;overflow:hidden;color:#fff;font:740 16px/1 var(--f),sans-serif;letter-spacing:.005em}
 .mk .av img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#fff}
 .mk.face .pin,.mk.me .pin,.mk.you.in .pin{opacity:1;visibility:visible;transform:translate(var(--hx,0),var(--hy,0))}
 .mk.face:hover .pin,.mk.face.hot .pin{transform:translate(var(--hx,0),var(--hy,0)) scale(1.12)}
 .mk.w .pin{scale:.88}
-.mk .tag{position:absolute;left:-19px;top:-19px;display:flex;align-items:center;gap:9px;height:38px;padding:0 16px 0 5px;border-radius:19px;background:#1FCB8E;box-shadow:0 0 0 1.5px #050506;color:#03150E;white-space:nowrap;transform:scale(.4);transform-origin:19px 50%;opacity:0;visibility:hidden;transition:opacity .18s,transform .34s cubic-bezier(.3,1.5,.5,1),visibility .18s}
+.mk .tag{position:absolute;left:-19px;top:-19px;display:flex;align-items:center;gap:9px;height:38px;padding:0 16px 0 5px;border-radius:19px;background:#1FCB8E;box-shadow:0 0 0 1.5px #0A1122;color:#03150E;white-space:nowrap;transform:scale(.4);transform-origin:19px 50%;opacity:0;visibility:hidden;transition:opacity .18s,transform .34s cubic-bezier(.3,1.5,.5,1),visibility .18s}
 .mk .tag i{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff}
 .mk .tag b{font:740 15px/1 var(--f),sans-serif;letter-spacing:-.008em;font-variant-numeric:tabular-nums}.mk .tag svg{width:18px;height:18px}.mk .tag path{fill:#0E9F6E}.mo path{fill:#1CF59A;stroke:#C9FFE6;stroke-width:4;stroke-linejoin:round}
 .mk.face .tag{opacity:1;visibility:visible;transform:none}.mk.d.face:hover .tag,.mk.d.face.sel .tag,.mk.d.face.hot .tag{transform:scale(1.1)}
-.mk .nw{position:absolute;left:calc(var(--hx,0px) + 8px);top:calc(var(--hy,0px) - 39px);padding:4px 7px;border-radius:9px;background:#FFE14D;color:#1B1500;font:800 10px/1 var(--f),sans-serif;letter-spacing:.04em;box-shadow:0 0 0 2px #040505;opacity:0;transition:opacity .2s;z-index:2}.mk.d .nw{left:-14px;top:-34px}
+.mk .nw{position:absolute;left:calc(var(--hx,0px) + 8px);top:calc(var(--hy,0px) - 39px);padding:4px 7px;border-radius:9px;background:#FFE14D;color:#1B1500;font:800 10px/1 var(--f),sans-serif;letter-spacing:.04em;box-shadow:0 0 0 2px #0A1020;opacity:0;transition:opacity .2s;z-index:2}.mk.d .nw{left:-14px;top:-34px}
 .mk.face .nw{opacity:1}
 .mk.off{display:none}
 
@@ -348,7 +348,7 @@ body{margin:0;background:#050505;overflow-x:clip}
 .lm-inbox{position:absolute;right:32px;top:104px;width:318px;display:grid;gap:10px;pointer-events:none;transition:opacity .45s,transform .45s}
 .lm-inbox.out{opacity:0;transform:translateY(-14px)}
 .ml{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:13px;align-items:center;padding:11px 14px 11px 11px;border-color:rgba(16,185,129,.42);animation:lm-mail .5s cubic-bezier(.2,1.1,.4,1) both}
-.mo{width:46px;height:46px;border-radius:9px;background:#050505;display:grid;place-items:center}.mo svg{width:38px;height:38px}
+.mo{width:46px;height:46px;border-radius:9px;background:#050505;display:grid;place-items:center}.mo svg{width:38px;height:38px}.ml .mo{margin:0!important;display:grid!important}
 .ml b{display:block;font-size:15.5px;font-weight:700;letter-spacing:-.01em;line-height:1.3;color:#FBFBFC}.ml span>span{display:block;font-size:13.5px;line-height:1.35;color:#B5B8BD}.ml em{align-self:start;margin-top:3px;font-style:normal;font-size:11.5px;font-weight:700;color:#6EE7B7}
 @keyframes lm-mail{from{opacity:0;transform:translateX(40px) scale(.94)}}
 
@@ -813,6 +813,26 @@ html{background:#040405!important}body{background:none!important}.lm-bg{position
 @container page (max-width:980px){.lm .lm-postb{display:none}}@container page (max-width:760px){.lm-herocopy .lm-go{gap:8px}.lm .lm-go button:not(.p){flex:1 1 auto;height:48px;padding:0 8px;font-size:15px}}
 @container page (max-width:980px) and (min-width:761px){.lm-map.home{background:none!important}.lm-map.home .lm-sky{-webkit-mask-image:linear-gradient(180deg,transparent,#000 120px);mask-image:linear-gradient(180deg,transparent,#000 120px)}}
 @container page (max-width:760px){.lm .lm-h1{display:flex;align-items:center;min-height:51px}.lm .lm-h1:has(.lm-flip.w){font-size:min(7.5cqw,34px)!important}}
+/* ---- phone: the words on top, the globe and its opening scene in the middle, the buttons under the thumb ---- */
+@container page (max-width:760px){
+  .lm-hero{height:calc(max(600px,100vh) + 82px)!important;height:calc(max(600px,100svh) + 82px)!important}
+  .lm-herocopy{display:flex!important;flex-direction:column;box-sizing:border-box;height:max(600px,100vh);height:max(600px,100svh);padding:79px 20px 14px!important}
+  .lm .lm-herocopy .lm-pro{margin-top:8px;font-size:17.5px;line-height:1.36;text-wrap:balance}
+  .lm-herocopy .lm-alt.sd{order:3}.lm-herocopy .lm-go{margin-top:0}
+  .lm .lm-herocopy button.lm-proof{order:2;align-self:center;margin:auto 0 12px!important;min-height:30px;gap:10px;white-space:nowrap;transition:opacity .4s}
+  .lm .lm-herocopy .lm-stack{padding-left:9px}.lm .lm-herocopy .lm-stack .lm-av{width:28px;height:28px;margin-left:-9px;font-size:9.5px;box-shadow:0 0 0 2px #050506}
+  .lm-herocopy .lm-proof b,.lm-herocopy .lm-proof small{display:inline;font-size:14px;line-height:1.3}.lm-herocopy .lm-proof small{margin-left:5px;color:#C4C7CC}
+  .lm-film .lm-herocopy .lm-proof{opacity:0!important;pointer-events:none!important}
+  .lm .lm-go button:not(.p):not(.g):not(.v){background:rgba(24,26,30,.9)}
+}
+@container map (max-width:760px){
+  .lm-map.home .lm-veil{background:linear-gradient(0deg,#040405 0,rgba(4,4,5,.97) calc(var(--cg,200px) - 10px),rgba(4,4,5,.62) calc(var(--cg,200px) + 26px),rgba(4,4,5,0) calc(var(--cg,200px) + 92px))!important}
+  .lm-veil::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#040405 0,rgba(4,4,5,.94) calc(var(--cb,210px) - 44px),rgba(4,4,5,0) calc(var(--cb,210px) + 30px));opacity:0;transition:opacity .7s}.near .lm-veil::before{opacity:1}
+  .lm-map.home .lm-inbox{bottom:calc(var(--cg,200px) + 10px)!important}
+}
+/* blur over a moving map is what a phone pays most for: there the same surfaces are plain */
+@media (max-width:760px){.lm-navbar,.mg,.hb-sheet,.dk{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.lm-navbar{background:#050506}.mg,.dk{background:rgba(2,2,2,.76)}.hb-sheet{background:rgba(2,2,2,.82)}}
+.lm .lm-herocopy button.lm-proof{pointer-events:auto}.lm-hero:has(.lm-sug.up) .lm-herocopy button.lm-proof{pointer-events:none}
 /* ==== My LandMatch ==== */
 .hb{position:fixed;inset:0;z-index:90;display:none;grid-template-columns:272px minmax(0,1fr);background:#050506;color:#FBFBFC;font-family:var(--f),sans-serif}.hb.on{display:grid;animation:hb-in .42s cubic-bezier(.2,.8,.2,1) both}@keyframes hb-in{from{opacity:0;transform:scale(.985)}}
 :where(.hb,.pn) :where(h1,h2,h3){margin:0;font-family:var(--fh,var(--f)),sans-serif;font-weight:var(--hw,700);font-stretch:var(--hx,112%);letter-spacing:-.022em;text-wrap:balance}:where(.hb,.pn) :where(p){margin:0;text-wrap:pretty}
