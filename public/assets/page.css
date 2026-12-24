@@ -932,6 +932,16 @@ html{background:#040405!important}body{background:none!important}.lm-bg{position
 @container page (max-width:760px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);justify-content:stretch}}@container page (max-width:389px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.52fr) minmax(0,1fr)}}
 /* a very narrow window, like the side panel of an app: the words of the buttons matter more than their icons */
 @container page (max-width:349px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:7px}.lm .lm-go:is(.two,.three) .p{padding:0 6px;font-size:15px}.lm .lm-go:is(.two,.three) .p .ctai{display:none}.lm .lm-go:is(.two,.three) .k{padding:0 4px;font-size:14px}.lm .lm-go .wh{padding:0 10px 0 7px;font-size:15px}.lm .lm-herocopy .lm-proof small{display:none}}
+
+/* ---- the third side: I'm selling land. Green, like the land that is for sale on the map ---- */
+.lm .tri.o .tn.o{visibility:visible;transition:visibility 0s}.tri.o .o .im{opacity:1!important}.lm .tri.o .o .rs{opacity:1;transform:none}.lm .lm-h1.tri.o .tn.o{transition:visibility 0s}.lm .lm-h1.tri.o .o .rs{transition:opacity .2s}
+.lm .lm-flip.o{background:linear-gradient(180deg,rgba(28,245,154,.22),rgba(20,190,122,.1));color:#3BEBA8;box-shadow:inset 0 0 0 1.5px rgba(46,236,164,.58),inset 0 1px 0 1.5px rgba(196,255,230,.2),0 10px 40px -12px rgba(28,220,146,.55)}.lm .lm-flip.o:hover{background:linear-gradient(180deg,rgba(28,245,154,.32),rgba(20,190,122,.18))}
+.lm-pro.o em{color:#3BEBA8}
+.lm .lm-go button.p.o,.lm .lm-postb.o{background:linear-gradient(180deg,#3FE9AB,#14C486 62%,#0CA670);color:#03150E;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -2px 0 rgba(2,72,48,.36),0 14px 34px -14px rgba(28,220,146,.75)}.lm .lm-go button.p.o:hover,.lm .lm-postb.o:hover{filter:brightness(1.07)}.lm .lm-postb.o{box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 10px 26px -12px rgba(28,220,146,.7)}
+@container page (max-width:760px){.lm .lm-herocopy .lm-alt.sd>[data-s=o].on{transform:translateY(56px)}.lm .lm-herocopy .lm-alt.sd>[data-s=o]:not(.on){transform:none}}
+@container map (max-width:760px){.lm-hero[data-w=o] .lm-map.home .lm-veil::after{transform:translateY(44px)}}
+/* the form of an owner has the same green */
+.fx.deal.own{--fa:#12B981;--fb:24,200,136}.lm.fx.deal.own .fx-foot :is(.lm-red,.lm-green,.lm-violet):not(:disabled){background:linear-gradient(180deg,#3FE9AB,#14C486 62%,#0CA670);color:#03150E;box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 12px 28px -14px rgba(28,220,146,.8)}.fx.deal.own .dr.on i{color:#A6F7D5}.lm .fx.deal.own .ds-pa,.lm.fx.deal.own .ds-pa{color:#7FF0C2}
 /* ==== My LandMatch ==== */
 .hb{position:fixed;inset:0;z-index:90;display:none;grid-template-columns:272px minmax(0,1fr);background:#080B13;color:#FBFBFC;font-family:var(--f),sans-serif}.hb.on{display:grid;animation:hb-in .42s cubic-bezier(.2,.8,.2,1) both}@keyframes hb-in{from{opacity:0;transform:scale(.985)}}
 :where(.hb,.pn) :where(h1,h2,h3){margin:0;font-family:var(--fh,var(--f)),sans-serif;font-weight:var(--hw,700);font-stretch:var(--hx,112%);letter-spacing:-.022em;text-wrap:balance}:where(.hb,.pn) :where(p){margin:0;text-wrap:pretty}

@@ -1068,7 +1068,7 @@ LM.paper = (text, s = {}, o = {}) => {
 
 const S = LM.sign = {
   /* how many buyers can hold the same signed deal at once. The database has the same limit */
-  max: 2, CC, day, iso, LOCK, DOC, PEN, CONSENT,
+  max: 3, CC, day, iso, LOCK, DOC, PEN, CONSENT,
 
   /* how wide a name is when it is signed, in letters: the capitals of this hand are wider */
   len(n) { const t = String(n || '').trim(); return Math.max(3.2, t.length * .27 + (t.match(/[A-Z]/g) || []).length * .4 + .3).toFixed(2); },
@@ -1213,7 +1213,7 @@ const DS = ['The land', 'Details', 'Review'], own = (o, a, b) => (o.l.own ? a : 
 Object.assign(F, {
   /* ================= POST A DEAL ================= */
   deal(o = {}) {
-    this.open('deal'); if (!this.el) return; this.l = { ...blank(), ...(o.id || o.pre ? {} : keep.get('lm2_deal') || {}), photos: [] }; const l = this.l; l.emd = String(l.emd || '').replace(/^\$\s*/, ''); if (!Array.isArray(l.comps) || l.comps.length !== 2) l.comps = [nc(), nc()]; if (!o.id) l.own = o.own ? 1 : 0; if (l.own) { l.how = ''; this.el.setAttribute('aria-label', 'Sell your land'); } if (o.s) { l.st = o.s; l.co = o.c; } if (o.lng != null) { l.at = [o.lng, o.lat]; l.src = o.src || 'county'; } if (o.pre) { Object.assign(l, o.pre); l.price = l.price ? (+l.price).toLocaleString('en-US') : ''; }
+    this.open('deal'); if (!this.el) return; this.l = { ...blank(), ...(o.id || o.pre ? {} : keep.get('lm2_deal') || {}), photos: [] }; const l = this.l; l.emd = String(l.emd || '').replace(/^\$\s*/, ''); if (!Array.isArray(l.comps) || l.comps.length !== 2) l.comps = [nc(), nc()]; if (!o.id) l.own = o.own ? 1 : 0; if (l.own) { l.how = ''; this.el.setAttribute('aria-label', 'Sell your land'); this.el.classList.add('own'); } if (o.s) { l.st = o.s; l.co = o.c; } if (o.lng != null) { l.at = [o.lng, o.lat]; l.src = o.src || 'county'; } if (o.pre) { Object.assign(l, o.pre); l.price = l.price ? (+l.price).toLocaleString('en-US') : ''; }
     this.lp = n0(l.price) || 0; if (o.id) return this.reopen(o.id); if (o.src && o.src !== 'county' && l.co && +l.ac > 0) return this.facts(); this.land(); this.atL(o.lng != null);
   },
   async reopen(id) {
@@ -1251,7 +1251,7 @@ Object.assign(F, {
   facts() {
     const l = this.l; if (!l.at || !l.co) return this.tell('Drop the pin on the land first.'); if (!(+l.ac > 0)) { if (this.i || !this.$('#lac')) this.backL(); const i = this.$('#lac'); if (i) i.focus(); return this.tell('Add the acres.'); } this.i = 1; this.el.dataset.lay = 'form'; this.steps(DS, 1); this.tools(); this.$('.fx-note').textContent = ''; l.comps.forEach((c) => { if (!c.h && !c.apn && !c.price && !c.url) { c.st = l.st; c.co = l.co; } });
     this.paint(`<div class="fx-cols dl ds"><form><h1>${l.id ? 'Edit your deal' : own(this, 'Tell buyers about your land', 'Tell buyers about it')}</h1><p class="sub">Write it like a text to a buyer. We fill in the list from your words.</p><label class="ds-pr"><span><b>${own(this, 'Asking price', 'Price to end buyer')}</b>${own(this, '', '<small>With your assignment fee included</small>')}</span><div>$<input id="lpr" value="${esc(l.price)}" placeholder="39,500" inputmode="numeric" autocomplete="off"></div><em class="ds-pa lm-num"></em></label><label class="ds-tx"><b>Description</b><textarea id="lwo" rows="4" maxlength="3000" placeholder="Paved road, power at the road, no flood zone. Zoned AR. ${own(this, '$39,500 cash or seller financing. I’m the owner.', '$39,500 cash, close in 14 days. Assignment.')}">${esc(l.words)}</textarea></label><div class="dl-hid"></div>${PARTS.map(([t, c, k]) => `<section class="dr-g ${c}"><h2>${t}</h2><div class="dr-l">${(l.own ? k.filter((q) => q !== 'how') : k).map((q) => this.lineL(q)).join('')}</div></section>`).join('')}${l.own ? '' : `<section class="cm"><h2>Comps</h2><p>Add up to 2 for your buyer to review.</p><div class="cm-g">${[0, 1].map((i) => `<fieldset class="cm-c" data-i="${i}">${this.compF(i)}</fieldset>`).join('')}</div></section>`}<section class="ds-ph"><h2>Photos</h2><div class="dl-ph"></div><input id="lph" type="file" accept="image/*" multiple hidden></section><p class="fx-err" role="alert"></p></form><aside><p class="dl-h">How buyers see it</p><div class="dl-c"></div></aside></div>`,
-      `<button class="lm-btn lm-ghost" data-a="backL" aria-label="Back">${I.back}</button><button class="lm-btn lm-green" data-a="check">Review your deal ${I.go}</button>`); [...Object.keys(ROWS), ...Object.keys(FREE)].forEach((k) => this.rowL(k)); this.behind(); this.phL(); this.said = 0; this.heardL();
+      `<button class="lm-btn lm-ghost" data-a="backL" aria-label="Back">${I.back}</button><button class="lm-btn lm-green" data-a="check">${own(this, 'Review your land', 'Review your deal')} ${I.go}</button>`); [...Object.keys(ROWS), ...Object.keys(FREE)].forEach((k) => this.rowL(k)); this.behind(); this.phL(); this.said = 0; this.heardL();
   },
   /* on a computer the place stays in sight behind the form */
   behind() { if (innerWidth < 1000 || !this.l.at) return; const at = this.l.at; setTimeout(() => this.gl(() => { if (this.kind !== 'deal' || this.i !== 1 || !this.el.classList.contains('on')) return; if (!(this.mk || []).length) this.spotL(); this.frame(LM.circle(at[0], at[1], this.rough() ? 11 : 2.6), 12.8, 900); }), this.m ? 40 : 380); },
@@ -2352,7 +2352,7 @@ class Component extends DCLogic {
     this.sift(); this.stir();
   }
   /* the word of the cover: its dots grow a little */
-  mate() { const M = window.LM.main, k = M ? M.pk || M.sd() : 'b'; return this.wzOn ? 'w' : k === 's' ? 'w' : k; }
+  mate() { const M = window.LM.main, k = M ? M.pk || M.sd() : 'b'; return this.wzOn ? 'w' : { s: 'w', o: 'd' }[k] || k; }
   turf(on) { if (this.wzOn === on) return; this.wzOn = on; this.tune(); }
   tune() { if (!this.map || !this.ready || !this.lit1 || this.film) return; const k = this.state.view === 'home' ? this.mate() : ''; this.kk = k === 'b' ? '' : k; this.dots.kick(); this.faces(!this.map.isMoving()); }
   /* each layer only holds the counties that have something to show in it */
@@ -2683,7 +2683,7 @@ class Component extends DCLogic {
     }, hit = (o, i) => { you.classList.remove('hit'); void you.offsetWidth; you.classList.add('hit'); if (o.p) this.mail(o.p, i); }, peek = (w) => main && main.peek(w), show = (e) => e.classList.add('m', 'beat', 'talk');
     await wait(t0 * .4); root.add('near'); await wait(t0 * .6 - 260); you.classList.add('in'); await wait(600); say.textContent = 'I’m looking for land here'; say.classList.add('on');
     await wait(1000); peek('s'); show(A.e); await wait(600); send(A, -1, 'w'); await wait(720); hit(A, 0);
-    await wait(400); peek('s'); show(B.e); await wait(600); send(B, 1, 'd'); await wait(720); hit(B, 1); await wait(380); say.textContent = '2 deals sent to you'; say.classList.add('ok');
+    await wait(400); peek('o'); show(B.e); await wait(600); send(B, 1, 'd'); await wait(720); hit(B, 1); await wait(380); say.textContent = '2 deals sent to you'; say.classList.add('ok');
     await wait(950); peek(null); box.classList.add('out'); this.inbox.classList.add('out'); setTimeout(() => this.film === f && root.remove('near'), 640); await wait(160);
   }
   mail(p) { const e = document.createElement('div'), d = p.d; e.className = 'ml lm-float'; const o = document.createElement('span'); o.className = 'mo'; o.innerHTML = '<svg viewBox="0 0 100 100"><path d="' + (d.ring ? window.LM.outline(d.ring) : 'M20 30L62 16L84 48L70 84L26 74Z') + '"></path></svg>'; const x = document.createElement('span'), a = document.createElement('b'), b = document.createElement('span'); a.textContent = this.usd(d.$) + ' · ' + this.num(d.a >= 10 ? Math.round(d.a * 10) / 10 : d.a) + ' ac'; b.textContent = this.county(p.c) + ', ' + p.s; x.append(a, b); const n = document.createElement('em'); n.textContent = 'New deal'; e.append(o, x, n); this.inbox.prepend(e); if (this.narrow()) while (this.inbox.children.length > 1) this.inbox.lastChild.remove(); }
@@ -3024,9 +3024,9 @@ class Component extends DCLogic {
   state = { role: 'buyer', sw: '', plan: 'b', how: '', view: 'home', go: null, menu: false, sell: false, bar: false, year: true, cut: 8000, acct: 0, ui: 0, pick: (() => { try { return /[?&]probar=todo\b/.test(location.search); } catch (e) { return false; } })(), geo: (typeof window !== 'undefined' && window.LM && window.LM.geo) || null };
   componentDidMount() { this.alive = true; this.scr = () => { const b = scrollY > innerHeight * .72; if (b !== this.state.bar) this.setState({ bar: b }); }; addEventListener('scroll', this.scr, { passive: true }); this.hv = 'home'; addEventListener('popstate', () => { window.LM.pop(); const h = history.state; if (this.state.view === 'explore' && !(h && (h.map || h.fx))) this.setState({ view: 'home' }); }); addEventListener('click', (e) => { if (this.state.sell && !(e.target.closest && e.target.closest('.lm-drop, .lm-bottom, .lm-dropm'))) this.setState({ sell: false }); }); addEventListener('keydown', (e) => { if (e.key === 'Escape' && (this.state.sell || this.state.menu)) this.setState({ sell: false, menu: false }); }); if (window.LM.acct) window.LM.acct.on(() => this.alive && this.setState({ acct: this.state.acct + 1 })); }
   /* which of the three sides: b buying, s selling, w wholesaling */
-  sd() { return this.state.role !== 'wholesaler' ? 'b' : 's'; }
+  sd() { return { wholesaler: 's', owner: 'o' }[this.state.role] || 'b'; }
   /* shows another word for a moment without changing the page */
-  peek(k) { if (k && (this.state.sw || this.sd() !== 'b')) return; if (k === (this.pk || null)) return; this.pk = k || null; const v = k || this.sd(); document.querySelectorAll('.lm-h1.tri').forEach((e) => { for (const c of 'bs') e.classList.toggle(c, c === v); }); document.querySelectorAll('[data-s]').forEach((e) => e.classList.toggle('on', e.dataset.s === v)); if (this.hero) this.hero.dataset.w = v; const m = window.LM.map; if (m && m.tune && !m.film) m.tune(); }
+  peek(k) { if (k && (this.state.sw || this.sd() !== 'b')) return; if (k === (this.pk || null)) return; this.pk = k || null; const v = k || this.sd(); document.querySelectorAll('.lm-h1.tri').forEach((e) => { for (const c of 'bso') e.classList.toggle(c, c === v); }); document.querySelectorAll('[data-s]').forEach((e) => e.classList.toggle('on', e.dataset.s === v)); if (this.hero) this.hero.dataset.w = v; const m = window.LM.map; if (m && m.tune && !m.film) m.tune(); }
   find() { this.setState({ view: 'explore' }); this.up(); }
   /* opens one thing that was just posted */
   show(k, id) { const g = window.LM.geo, l = { b: g.boxes, d: g.deals, w: g.areas }[k] || [], i = l.findIndex((q) => (k === 'w' ? q.owner : q.id) === id); this.setState({ view: 'explore', geo: g }); this.up(); const m = window.LM.map; m.setView('explore', false, i >= 0); if (i >= 0) m.select(k, i); }
@@ -3055,7 +3055,7 @@ class Component extends DCLogic {
       way2: lot ? this.tl('way2' + lot.id, () => LM.slab({ at: [lot.lng, lot.lat], ring: lot.ring, tone: 'green', span: 2.1, px: 700, tag: usd(lot.$), label: 'A lot for sale, from above' })) : null,
       way3: this.tl('way3', () => LM.slab({ at: [-78.905, 34.62], mi: 2, tone: 'violet', px: 700, face: { svg: '<circle cx="10.500" cy="10.500" r="6.300"/><path d="M20.500 20.500l-5.400-5.400"/>' }, label: 'A marketing area, from above' })),
       step1: this.tl('step1', () => LM.slab({ at: [-83.47, 30.47], mi: 3, tone: 'red', px: 700, label: 'A buy box in Madison County, Florida' })),
-      endT: this.tl('endT' + this.sd(), () => LM.slab({ blank: true, tone: { b: 'red', s: 'green' }[this.sd()], label: 'An empty piece of land' })), endL: { b: 'Post your buy box', s: 'Post a deal' }[this.sd()], endGo: () => ({ b: () => LM.flow.buy(), s: () => LM.flow.deal() })[this.sd()]()
+      endT: this.tl('endT' + this.sd(), () => LM.slab({ blank: true, tone: { b: 'red' }[this.sd()] || 'green', label: 'An empty piece of land' })), endL: { b: 'Post your buy box', s: 'Post a deal', o: 'Sell your land' }[this.sd()], endGo: () => ({ b: () => LM.flow.buy(), s: () => LM.flow.deal(), o: () => LM.flow.deal({ own: 1 }) })[this.sd()]()
     };
   }
   /* four lots that are live right now: real outline first, then the newest */
@@ -3079,17 +3079,17 @@ class Component extends DCLogic {
   }
   renderVals() {
     const s = this.state, g = s.geo, A = window.LM.acct, me = A && A.me;
-    const sd = this.sd(), hw = s.how || sd, role = (k) => () => { this.pk = null; this.setState({ role: k === 'b' ? 'buyer' : 'wholesaler', sw: 'in' }); }, view = (v) => () => { this.setState({ view: v }); this.up(); }, home = s.view === 'home', deal = (c) => (e) => { e.preventDefault(); this.setState({ go: { deal: c } }); this.up(); };
+    const sd = this.sd(), hw = s.how || sd, role = (k) => () => { this.pk = null; this.setState({ role: { b: 'buyer', s: 'wholesaler', o: 'owner' }[k], sw: 'in' }); }, view = (v) => () => { this.setState({ view: v }); this.up(); }, home = s.view === 'home', deal = (c) => (e) => { e.preventDefault(); this.setState({ go: { deal: c } }); this.up(); };
     const m = {}; if (g) g.boxes.forEach((b) => { m[b.s] = (m[b.s] || 0) + 1; }); const nm = (a) => g.states.find((q) => q.a === a).n, order = Object.keys(m).sort((x, y) => m[y] - m[x] || (nm(x) < nm(y) ? -1 : 1));
     const n = (a, p) => g ? g.boxes.filter((b) => this.fits(b, a, p)).length : '…', rest = order.slice(6).map(nm), go = (f) => () => { this.setState({ menu: false, sell: false }); f(); }, F = window.LM.flow;
     return {
       again: (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'instant' }); if (window.LM && window.LM.map && window.LM.map.replay) window.LM.map.replay(); },
       meC: me ? 'me' : '', live: { b: g ? g.boxes.length : 52, w: g && g.people || 24, d: g ? g.deals.length : 12 }, yes: true, heroRef: (el) => { this.hero = el; }, view: s.view, role: s.role, go: s.go, viewChange: (v) => this.setState({ view: v }),
-      is: { buyer: s.role === 'buyer', wholesaler: s.role === 'wholesaler', realtor: s.role === 'realtor' }, pick: s.pick && home, picks: window.LM.ui ? window.LM.ui.list(() => this.setState({ ui: s.ui + 1 })) : [], buySide: s.role !== 'wholesaler', sellSide: sd === 's', sb: sd === 'b' ? 'on' : '', ss: sd === 's' ? 'on' : '', fl: sd, flip: role(sd === 'b' ? 's' : 'b'), flipL: sd === 'b' ? 'buying. Change to wholesaling' : 'wholesaling. Change to buying', howB: hw === 'b', howS: hw !== 'b', howBuy: () => this.setState({ how: 'b' }), howSell: () => this.setState({ how: 's' }), planK: s.plan, planB: s.plan === 'b', planW: s.plan === 'w', planGo: () => this.setState({ plan: s.plan === 'b' ? 'w' : 'b' }), planL: s.plan === 'b' ? 'buying. Change to wholesaling' : 'wholesaling. Change to buying',
+      is: { buyer: s.role === 'buyer', wholesaler: s.role === 'wholesaler', realtor: s.role === 'realtor' }, pick: s.pick && home, picks: window.LM.ui ? window.LM.ui.list(() => this.setState({ ui: s.ui + 1 })) : [], buySide: sd === 'b', sellSide: sd === 's', ownSide: sd === 'o', sb: sd === 'b' ? 'on' : '', ss: sd === 's' ? 'on' : '', so: sd === 'o' ? 'on' : '', fl: sd, flip: role({ b: 's', s: 'o', o: 'b' }[sd]), flipL: { b: 'buying. Change to wholesaling', s: 'wholesaling. Change to selling', o: 'selling. Change to buying' }[sd], howB: hw === 'b', howS: hw === 's', howO: hw === 'o', howBuy: () => this.setState({ how: 'b' }), howSell: () => this.setState({ how: 's' }), howOwn: () => this.setState({ how: 'o' }), howT: hw === 'o' ? { a: 'I own 3.2 acres in 32340. I’d take $14.5k.', b: 'Sent. Which title company do you use?', c: 'Accept' } : { a: 'Got 3.2 acres in 32340 under contract at $14.5k.', b: 'Sent. The assignment is signed.', c: 'Accept and sign' }, planK: s.plan, planB: s.plan === 'b', planW: s.plan === 'w', planGo: () => this.setState({ plan: s.plan === 'b' ? 'w' : 'b' }), planL: s.plan === 'b' ? 'buying. Change to wholesaling' : 'wholesaling. Change to buying',
       copyO: home ? 1 : 0, copyV: home ? 'visible' : 'hidden', copyT: home ? 'none' : 'translateX(-40px)', copyD: home ? '0s' : '.4s',
       post: go(() => F.buy()), sendDeal: go(() => F.send()), postDeal: go(() => F.deal()), sellMine: go(() => F.deal({ own: 1 })), worth: go(() => window.LM.worth.open()), postMap: go(() => F.turf()), whIn: (e) => { if (e.pointerType !== 'touch' && window.LM.map) window.LM.map.turf(true); }, whOut: () => window.LM.map && window.LM.map.turf(false), login: go(() => A.need({ mode: 'login' })), inbox: go(() => window.LM.hub.open('inbox')), bell: go(() => window.LM.hub.open('alerts')), mine: go(() => window.LM.hub.open('home')), feed: go(() => window.LM.feed.open()), out: !me, me: me ? { on: true, n: A.unread ? (A.unread > 9 ? '9+' : A.unread) : '', lab: A.unread ? 'Inbox, ' + A.unread + ' new' : 'Inbox', b: A.bell ? (A.bell > 9 ? '9+' : A.bell) : '', lab2: A.bell ? 'Notifications, ' + A.bell + ' new' : 'Notifications', bT: A.bell ? A.bell + ' new' : '', f: A.first(), i: window.LM.initials(A.name()), im: A.img(), c: A.lim().pro ? 'pro' : A.prof.role === 'wholesaler' ? 'wh' : 'free' } : { on: false, n: '', lab: '', b: '', bT: '', lab2: '', f: '', i: '', im: '', c: '' }, ddB: s.sell === 'b', ddS: s.sell === 's', navB: sd === 'b' ? 'on' : '', navS: sd === 's' ? 'on' : '', togB: (e) => { e.stopPropagation(); this.setState({ sell: s.sell === 'b' ? '' : 'b', menu: false }); }, togS: (e) => { e.stopPropagation(); this.setState({ sell: s.sell === 's' ? '' : 's', menu: false }); }, toggleSell: (e) => { e.stopPropagation(); this.setState({ sell: s.sell === 's' ? '' : 's', menu: false }); }, closeSell: () => this.setState({ sell: false }), menu: s.menu, toggleMenu: () => this.setState({ menu: !s.menu, sell: false }), closeMenu: () => this.setState({ menu: false }), barOn: s.bar && home ? 'on' : '', explore: view('explore'), ...this.people(), allDeals: view('explore'), seeDeals: () => { view('explore')(); window.LM.map.setView('explore', false); window.LM.map.setState({ tab: 'd', sheet: 1 }); }, seeAreas: () => { view('explore')(); window.LM.map.setView('explore', false); window.LM.map.setState({ tab: 'w', sheet: 1 }); },
       statesN: order.length || 13, plates: g ? order.slice(0, 6).map((a) => this.plate(a)) : [], more: rest.length ? rest.slice(0, -1).join(', ') + ' and ' + rest[rest.length - 1] : 'seven more states',
-      side: sd === 'b' ? 'b' : 's', lots: this.lots(), ...this.land(), whs: s.role === 'wholesaler' ? [] : this.whs(), meetW: s.role !== 'wholesaler' && !!(g && g.live),
+      side: sd === 'b' ? 'b' : 's', lots: this.lots(), ...this.land(), whs: sd === 'b' ? this.whs() : [], meetW: sd === 'b' && !!(g && g.live),
       yearly: s.year, monthly: !s.year, setYear: () => this.setState({ year: true }), setMonth: () => this.setState({ year: false }), onCalc: (e) => this.setState({ cut: +e.target.value }), calc: this.calc(s.cut, s.year), pr: this.plan(s.plan === 'w', s.year, F, go)
     };
   }
@@ -3165,7 +3165,13 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                 h('i', { class: "ctai v" }, 
                   h('svg', { viewBox: "0 0 30 30", "aria-hidden": "true" }, 
                     h('path', { class: "l", d: "M24 6L13.200 16.800M24 6l-6.800 18.200-4-7.400L5.800 12.800z" }))),
-                "Send a deal")),
+                "Send a deal"),
+              h('button', { class: "lm-btn sm lm-green lm-postb o " + $(v.so), "data-s": "o", onClick: v.sellMine }, 
+                h('i', { class: "ctai g" }, 
+                  h('svg', { viewBox: "0 0 30 30", "aria-hidden": "true" }, 
+                    h('path', { class: "l", d: "M7.300 9.700L21.300 7l2.200 13.300L9.100 23z" }),
+                    h('path', { class: "d", d: "M17.600 12.700c-.500-.800-1.300-1.200-2.400-1.200-1.300 0-2.200.700-2.200 1.700 0 2.400 4.700 1.100 4.700 3.500 0 1.100-1 1.800-2.400 1.800-1.100 0-2-.500-2.500-1.300M15.200 10.100v1.300M15.200 18.600v1.300" }))),
+                "Sell your land")),
             v.me?.on ? h(F, null, h('button', { class: "lm-inb", "aria-label": v.me?.lab, onClick: v.inbox }, 
                 h('svg', { width: "21", height: "21", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
                   h('path', { d: "M20.500 11.500a8 8 0 0 1-11.700 7.100L4 20l1.400-4.500A8 8 0 1 1 20.500 11.500z" })),
@@ -3184,6 +3190,7 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
             h('button', { onClick: v.sendDeal }, "Send a deal directly", h('span', null, "I’m wholesaling")),
             h('button', { onClick: v.postDeal }, "Post your deal", h('span', null, "For every buyer")),
             h('button', { onClick: v.postMap }, "Post where you wholesale", h('span', null, "Your areas")),
+            h('button', { onClick: v.sellMine }, "Sell your land", h('span', null, "I’m selling")),
             h('button', { onClick: v.explore }, "Find buyers", h('span', null, "Open the map")),
             h('a', { href: "#how" }, "How it works"),
             h('a', { href: "#pricing" }, "Pricing", h('span', null, "50% off yearly")),
@@ -3215,11 +3222,21 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                       "wholesaling",
                       h('svg', { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
                         h('path', { d: "M7.500 9.500L12 5l4.500 4.500M7.500 14.500L12 19l4.500-4.500" }))),
+                    " land.")),
+                h('span', { class: "tn o" }, 
+                  h('span', { class: "im" }, "I’m"),
+                  " ",
+                  h('span', { class: "rs" }, 
+                    h('button', { class: "lm-flip o", type: "button", "aria-label": v.flipL, onClick: v.flip }, 
+                      "selling",
+                      h('svg', { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2.6", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                        h('path', { d: "M7.500 9.500L12 5l4.500 4.500M7.500 14.500L12 19l4.500-4.500" }))),
                     " land.")))),
             " "),
           h('div', { class: "lm-alt" }, 
             h('p', { class: "lm-pro " + $(v.sb), "data-s": "b" }, "Post exactly what you’re looking for and get the best ", h('em', null, "off-market land deals"), " sent directly to you."),
-            h('p', { class: "lm-pro s " + $(v.ss), "data-s": "s" }, "Send your deals to ", h('em', null, "buyers who already want land"), " in that county, and talk to them directly.")),
+            h('p', { class: "lm-pro s " + $(v.ss), "data-s": "s" }, "Send your deals to ", h('em', null, "buyers who already want land"), " in that county, and talk to them directly."),
+            h('p', { class: "lm-pro o " + $(v.so), "data-s": "o" }, "Show it to ", h('em', null, "buyers who already want land"), " in your county. Free, and you talk to them directly.")),
           h('button', { class: "lm-proof lm-num", onClick: v.explore }, 
             v.hasFaces ? h('span', { class: "lm-stack" }, 
                 (v.faces || []).map((f, i) => h(F, { key: f.key ?? i }, h('i', { class: "lm-av " + $(f.c) }, $(f.n), f.im ? h('img', { src: f.im, alt: "" }) : null)))) : null,
@@ -3255,7 +3272,19 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                       h('circle', { class: "l", cx: "13.400", cy: "13.200", r: "6.200" }),
                       h('path', { class: "l", d: "M18 17.800l4.600 4.600" }),
                       h('circle', { cx: "13.400", cy: "13.200", r: "2.100", fill: "#fff" }))),
-                  "Post where you wholesale")))))),
+                  "Post where you wholesale"))),
+            h('div', { class: v.so, "data-s": "o" }, 
+              h('div', { class: "lm-go two" }, 
+                h('button', { class: "p o", onClick: v.sellMine }, 
+                  h('i', { class: "ctai g" }, 
+                    h('svg', { viewBox: "0 0 30 30", "aria-hidden": "true" }, 
+                      h('path', { class: "l", d: "M7.300 9.700L21.300 7l2.200 13.300L9.100 23z" }),
+                      h('path', { class: "d", d: "M17.600 12.700c-.500-.800-1.300-1.200-2.400-1.200-1.300 0-2.200.700-2.200 1.700 0 2.400 4.700 1.100 4.700 3.500 0 1.100-1 1.800-2.400 1.800-1.100 0-2-.500-2.500-1.300M15.200 10.100v1.300M15.200 18.600v1.300" }))),
+                  "Sell your land"),
+                h('button', { class: "k", onClick: v.worth }, 
+                  h('svg', { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, 
+                    h('path', { d: "M12 3.200v17.600M16.300 7.200c-.800-1.200-2.300-1.900-4.200-1.900-2.500 0-4.200 1.200-4.200 3.100 0 4.400 8.500 2.300 8.500 6.700 0 2-1.800 3.300-4.400 3.300-2.100 0-3.800-.900-4.500-2.400" })),
+                  "What’s it worth?")))))),
       h('div', { class: "hm-flow " + $(v.side) }, 
         h('section', { id: "buyers", class: "lm-sec lm-buyers" }, 
           h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
@@ -3346,7 +3375,8 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
               h('h2', { class: "lm-h2" }, "From one pin to a signed deal."),
               h('div', { class: "lm-seg", role: "group", "aria-label": "Show the steps for", style: "flex: none; background: #0F141E" }, 
                 h('button', { "aria-pressed": v.howB, onClick: v.howBuy }, "For buyers"),
-                h('button', { "aria-pressed": v.howS, onClick: v.howSell }, "For wholesalers"))),
+                h('button', { "aria-pressed": v.howS, onClick: v.howSell }, "For wholesalers"),
+                h('button', { "aria-pressed": v.howO, onClick: v.howOwn }, "For owners"))),
             h('div', { class: "hm-steps" }, 
               h('article', null, 
                 h('div', { class: "hm-s1" }, 
@@ -3359,7 +3389,11 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                 v.howS ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "1. Check who’s buying"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
-                      "Open any county and read the boxes: size, price and must-haves. Before you lock up the contract.")) : null),
+                      "Open any county and read the boxes: size, price and must-haves. Before you lock up the contract.")) : null,
+                v.howO ? h('div', { class: "lm-fade" }, 
+                    h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "1. See who’s buying"),
+                    h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
+                      "Open your county and read what each buyer wants: the size, the price and the must-haves.")) : null),
               h('article', null, 
                 h('div', { class: "hm-s2" }, 
                   h('div', { class: "lm-float", style: "padding: 18px 20px 8px; border-radius: 11px" }, 
@@ -3384,16 +3418,20 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                 v.howS ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "2. Send it where it fits"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
-                      "Add the lot once. See which buyers want it, choose who gets it, and set your terms.")) : null),
+                      "Add the lot once. See which buyers want it, choose who gets it, and set your terms.")) : null,
+                v.howO ? h('div', { class: "lm-fade" }, 
+                    h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "2. Post your land"),
+                    h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
+                      "Add photos and your price. The buyers it fits get an alert.")) : null),
               h('article', null, 
                 h('div', { class: "hm-s2 c" }, 
-                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0F141E; border: 1px solid #262F40; border-radius: 13px 13px 13px 4px" }, "Got 3.2 acres in 32340 under contract at $14.5k."),
+                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0F141E; border: 1px solid #262F40; border-radius: 13px 13px 13px 4px" }, $(v.howT?.a)),
                   h('p', { style: "align-self: flex-end; max-width: 94%; padding: 12px 16px; background: #2B3447; color: #FFFFFF; border-radius: 13px 13px 4px 13px" }, "Send the APN. I can close in 14 days."),
-                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0F141E; border: 1px solid #262F40; border-radius: 13px 13px 13px 4px" }, "Sent. The assignment is signed."),
+                  h('p', { style: "align-self: flex-start; max-width: 92%; padding: 12px 16px; background: #0F141E; border: 1px solid #262F40; border-radius: 13px 13px 13px 4px" }, $(v.howT?.b)),
                   h('div', { style: "display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 8px; margin-top: 6px" }, 
                     h('span', { class: "lm-btn sm lm-ghost", style: "padding: 0 15px" }, "Call"),
                     h('span', { class: "lm-btn sm lm-ghost", style: "padding: 0 15px" }, "Text"),
-                    h('span', { class: "lm-btn sm lm-red" }, "Accept and sign"))),
+                    h('span', { class: "lm-btn sm lm-red" }, $(v.howT?.c)))),
                 v.howB ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "3. Close it direct"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
@@ -3401,7 +3439,11 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                 v.howS ? h('div', { class: "lm-fade" }, 
                     h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "3. Close it direct"),
                     h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
-                      "Chat, call or text the buyer yourself. No middlemen and no extra fees from us.")) : null)))),
+                      "Chat, call or text the buyer yourself. No middlemen and no extra fees from us.")) : null,
+                v.howO ? h('div', { class: "lm-fade" }, 
+                    h('h3', { style: "margin-top: 28px; font-size: 25px; line-height: 1.15; font-weight: 600; font-stretch: 107%; letter-spacing: -.022em" }, "3. Close it direct"),
+                    h('p', { style: "margin-top: 10px; font-size: 16.5px; line-height: 1.55; color: #E0E3E5" }, 
+                      "Agree on the price with the buyer yourself. No middlemen and no extra fees from us.")) : null)))),
         h('section', { id: "deals", class: "lm-sec", style: "padding-top: 144px; scroll-margin-top: 20px" }, 
           h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 0 56px" }, 
             h('div', { class: "lm-headrow", style: "display: flex; justify-content: space-between; align-items: flex-end; gap: 40px" }, 
@@ -3562,6 +3604,18 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
                       h('path', { class: "l", d: "M24 6L13.200 16.800M24 6l-6.800 18.200-4-7.400L5.800 12.800z" }))),
                   "Send a deal"),
                 h('button', { onClick: v.postDeal }, "Post your deal"))) : null,
+          v.ownSide ? h('div', { class: "tx" }, 
+              h('h2', { class: "lm-h2" }, "Your buyer is already on the map."),
+              h('p', null, 
+                "Post your land and the people who want some in that county get an alert. It’s free."),
+              h('div', { class: "lm-go" }, 
+                h('button', { class: "p o", onClick: v.sellMine }, 
+                  h('i', { class: "ctai g" }, 
+                    h('svg', { viewBox: "0 0 30 30", "aria-hidden": "true" }, 
+                      h('path', { class: "l", d: "M7.300 9.700L21.300 7l2.200 13.300L9.100 23z" }),
+                      h('path', { class: "d", d: "M17.600 12.700c-.500-.800-1.300-1.200-2.400-1.200-1.300 0-2.200.700-2.200 1.700 0 2.400 4.700 1.100 4.700 3.500 0 1.100-1 1.800-2.400 1.800-1.100 0-2-.500-2.500-1.300M15.200 10.100v1.300M15.200 18.600v1.300" }))),
+                  "Sell your land"),
+                h('button', { onClick: v.worth }, "What’s it worth?"))) : null,
           h('button', { class: "vis", "aria-label": v.endL, onClick: v.endGo }, h('span', { class: "hm-l", ref: v.endT })))),
       h('footer', { class: "hm-foot" }, 
         h('div', { class: "lm-wrap", style: "max-width: 2400px; margin: 0 auto; padding: 72px 56px 40px" }, 
@@ -3612,7 +3666,8 @@ Component.prototype.view = (v) => h('div', { class: "lm lm-page", style: "color:
           h('p', { style: "margin-top: 56px; padding-top: 22px; border-top: 1px solid #262F40; font-size: 14.5px; color: #B5B8BD" }, "© 2026 LandMatch USA"))),
       h('div', { class: "lm-bottom " + $(v.barOn) }, 
         v.buySide ? h(F, null, h('button', { class: "lm-btn lm-glass", onClick: v.toggleSell }, "Wholesaling"), h('button', { class: "lm-btn lm-red", onClick: v.post }, "Post your buy box")) : null,
-        v.sellSide ? h(F, null, h('button', { class: "lm-btn lm-glass", onClick: v.toggleSell }, "More ways"), h('button', { class: "lm-btn lm-violet", onClick: v.sendDeal }, "Send a deal")) : null),
+        v.sellSide ? h(F, null, h('button', { class: "lm-btn lm-glass", onClick: v.toggleSell }, "More ways"), h('button', { class: "lm-btn lm-violet", onClick: v.sendDeal }, "Send a deal")) : null,
+        v.ownSide ? h(F, null, h('button', { class: "lm-btn lm-glass", onClick: v.worth }, "What’s it worth?"), h('button', { class: "lm-btn lm-green", onClick: v.sellMine }, "Sell your land")) : null),
       v.ddS ? h('div', { class: "lm-sheet", onClick: v.closeSell }, 
           h('div', { class: "lm-dropm s" }, 
             h('button', { onClick: v.sendDeal }, 
