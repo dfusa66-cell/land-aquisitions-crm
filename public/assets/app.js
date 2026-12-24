@@ -2376,9 +2376,10 @@ const V = LM.fly = {
     let m; try { m = this.m = new maplibregl.Map({ container: hold, style: look(small, L), center: L.at, zoom: z, pitch: P, bearing: H.g, maxPitch: 82, minZoom: 9, maxZoom: 18, interactive: false, attributionControl: false, fadeDuration: 0, centerClampedToGround: false, trackResize: true, pixelRatio: Math.min(devicePixelRatio || 1, small ? 1.6 : 1.5), canvasContextAttributes: { antialias: true }, maxTileCacheZoomLevels: 8, cancelPendingTileRequestsWhileZooming: false }); } catch (x) { return this.see(); }
     m.on('error', () => {}); { const a = new maplibregl.AttributionControl({ compact: true }); m.addControl(a, 'bottom-left'); LM.credits(m); } await new Promise((r) => m.once('style.load', r)); if (!ok()) return; this.light(m, small); this.tag = null;
     if (this.d.$) { const t = this.tag = document.createElement('div'); t.className = 'fl-p'; t.innerHTML = `<b class="lm-num">${usd(this.d.$)}</b><i></i>`; box.append(t); }
-    this.cam(end); await this.calmed(5200); if (!ok()) return; { const g = m.queryTerrainElevation(L.at); if (g != null) this.E = g; }
+    this.cam(end); await this.calmed(3600); if (!ok()) return; { const g = m.queryTerrainElevation(L.at); if (g != null) this.E = g; }
     const way = (u) => { const q = ease(u); return { z: mix(z - 2.5, z, q), p: mix(46, P, sm(u, .1, 1)), b: H.g - 34 * (1 - q), f: mix(-760, end.f, q) }; };
-    if (!calm()) for (const u of [.62, .36, 0]) { this.cam(way(u)); await this.calmed(1500); if (!ok()) return; } else { this.cam(end); await this.calmed(900); if (!ok()) return; }
+    /* the end and the start of the flight are always ready. What is in between too, if there is time */
+    if (!calm()) for (const [u, ms, by] of [[.62, 700, 2100], [.36, 700, 2500], [0, 1300, 1e9]]) { if (performance.now() - t0 > by) continue; this.cam(way(u)); await this.calmed(ms); if (!ok()) return; } else { this.cam(end); await this.calmed(900); if (!ok()) return; }
     await nap(Math.max(0, 1150 - (performance.now() - t0))); if (!ok()) return; this.t = { load: Math.round(performance.now() - t0) }; e.classList.add('in'); if (calm()) return this.landed(run); await nap(260); if (!ok()) return;
     const T = small ? 4200 : 4700; let a = 0; const go = (t) => { if (!ok()) return; a = a || t; const u = Math.min(1, (t - a) / T); this.cam(way(u)); if (u < 1) this.raf = requestAnimationFrame(go); else this.landed(run); }; this.raf = requestAnimationFrame(go);
   },
