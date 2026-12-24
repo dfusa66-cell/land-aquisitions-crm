@@ -1,2 +1,82 @@
+# LandMatch USA · all crawlers welcome, including AI search crawlers
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Claude-User
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Applebot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+User-agent: CCBot
+Allow: /
+Disallow: /admin
+Disallow: /admin-stats
+
+Sitemap: https://landmatchusa.com/sitemap.xml

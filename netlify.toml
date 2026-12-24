@@ -1,28 +1,52 @@
 [build]
   publish = "public"
 
-# member functions (APN search, email confirmation, alerts) live on landmatchusa.com
+[functions]
+  directory = "netlify/functions"
+
+# member functions (APN search, email confirmation, alerts) live on the first site. This is its own address, so it keeps working the day landmatchusa.com points here
 [[redirects]]
   from = "/lm/*"
-  to = "https://landmatchusa.com/.netlify/functions/:splat"
+  to = "https://taupe-sable-83e896.netlify.app/.netlify/functions/:splat"
   status = 200
   force = true
 
-# a person or a deal shared by link opens on the map
+# what Google and the assistants read: always the latest list
 [[redirects]]
-  from = "/b/*"
-  to = "/?p=:splat"
-  status = 302
+  from = "/sitemap.xml"
+  to = "https://taupe-sable-83e896.netlify.app/sitemap.xml"
+  status = 200
+  force = true
 
 [[redirects]]
-  from = "/p/*"
-  to = "/?post=:splat"
-  status = 302
+  from = "/sitemap-pages.xml"
+  to = "https://taupe-sable-83e896.netlify.app/sitemap-pages.xml"
+  status = 200
+  force = true
 
 [[redirects]]
-  from = "/d/*"
-  to = "/?d=:splat"
-  status = 302
+  from = "/sitemap-land-buyers.xml"
+  to = "https://taupe-sable-83e896.netlify.app/sitemap-land-buyers.xml"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/sitemap-buyers.xml"
+  to = "https://taupe-sable-83e896.netlify.app/sitemap-buyers.xml"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/llms.txt"
+  to = "https://taupe-sable-83e896.netlify.app/llms.txt"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/llms-full.txt"
+  to = "https://taupe-sable-83e896.netlify.app/llms-full.txt"
+  status = 200
+  force = true
 
 # private page of one deal
 [[redirects]]
@@ -30,149 +54,159 @@
   to = "/deal.html"
   status = 200
 
-# the written pages: new look here, words read from landmatchusa.com
+# addresses of the first site that people have saved
 [[redirects]]
-  from = "/raw/blog/*"
-  to = "https://landmatchusa.com/blog/:splat"
-  status = 200
-  force = true
+  from = "/map"
+  to = "/?do=map"
+  status = 301
 
 [[redirects]]
-  from = "/blog/*"
-  to = "/read.html"
-  status = 200
+  from = "/pricing"
+  to = "/#pricing"
+  status = 301
 
 [[redirects]]
-  from = "/raw/land-buyers/*"
-  to = "https://landmatchusa.com/land-buyers/:splat"
-  status = 200
-  force = true
+  from = "/pricing.html"
+  to = "/#pricing"
+  status = 301
 
 [[redirects]]
-  from = "/land-buyers/*"
-  to = "/read.html"
-  status = 200
+  from = "/how-it-works"
+  to = "/#how"
+  status = 301
 
 [[redirects]]
-  from = "/raw/compare/*"
-  to = "https://landmatchusa.com/compare/:splat"
-  status = 200
-  force = true
+  from = "/how-it-works.html"
+  to = "/#how"
+  status = 301
 
 [[redirects]]
-  from = "/compare/*"
-  to = "/read.html"
-  status = 200
+  from = "/feed"
+  to = "/#community"
+  status = 301
 
 [[redirects]]
-  from = "/raw/about/*"
-  to = "https://landmatchusa.com/about/:splat"
-  status = 200
-  force = true
+  from = "/feed.html"
+  to = "/#community"
+  status = 301
 
 [[redirects]]
-  from = "/about/*"
-  to = "/read.html"
-  status = 200
+  from = "/community"
+  to = "/#community"
+  status = 301
 
 [[redirects]]
-  from = "/raw/for-wholesalers/*"
-  to = "https://landmatchusa.com/for-wholesalers/:splat"
-  status = 200
-  force = true
+  from = "/leaderboard"
+  to = "/#community"
+  status = 301
 
 [[redirects]]
-  from = "/for-wholesalers/*"
-  to = "/read.html"
-  status = 200
+  from = "/leaderboard.html"
+  to = "/#community"
+  status = 301
 
 [[redirects]]
-  from = "/raw/land-for-builders/*"
-  to = "https://landmatchusa.com/land-for-builders/:splat"
-  status = 200
-  force = true
+  from = "/deals"
+  to = "/?do=deals"
+  status = 301
 
 [[redirects]]
-  from = "/land-for-builders/*"
-  to = "/read.html"
-  status = 200
+  from = "/deals.html"
+  to = "/?do=deals"
+  status = 301
 
 [[redirects]]
-  from = "/raw/land-for-development/*"
-  to = "https://landmatchusa.com/land-for-development/:splat"
-  status = 200
-  force = true
+  from = "/submit-deal"
+  to = "/?do=send"
+  status = 301
 
 [[redirects]]
-  from = "/land-for-development/*"
-  to = "/read.html"
-  status = 200
+  from = "/submit-deal.html"
+  to = "/?do=send"
+  status = 301
 
 [[redirects]]
-  from = "/raw/land-for-mobile-homes/*"
-  to = "https://landmatchusa.com/land-for-mobile-homes/:splat"
-  status = 200
-  force = true
+  from = "/my-deals"
+  to = "/#account/home"
+  status = 301
 
 [[redirects]]
-  from = "/land-for-mobile-homes/*"
-  to = "/read.html"
-  status = 200
+  from = "/my-deals.html"
+  to = "/#account/home"
+  status = 301
 
 [[redirects]]
-  from = "/raw/land-value/*"
-  to = "https://landmatchusa.com/land-value/:splat"
-  status = 200
-  force = true
+  from = "/profile"
+  to = "/#account/home"
+  status = 301
 
 [[redirects]]
-  from = "/land-value/*"
-  to = "/read.html"
-  status = 200
+  from = "/profile.html"
+  to = "/#account/home"
+  status = 301
 
 [[redirects]]
-  from = "/raw/sell-land/*"
-  to = "https://landmatchusa.com/sell-land/:splat"
-  status = 200
-  force = true
+  from = "/welcome"
+  to = "/"
+  status = 301
 
 [[redirects]]
-  from = "/sell-land/*"
-  to = "/read.html"
-  status = 200
+  from = "/contract"
+  to = "https://taupe-sable-83e896.netlify.app/contract"
+  status = 302
 
 [[redirects]]
-  from = "/raw/terms"
-  to = "https://landmatchusa.com/terms"
-  status = 200
-  force = true
+  from = "/contract.html"
+  to = "https://taupe-sable-83e896.netlify.app/contract.html"
+  status = 302
 
 [[redirects]]
-  from = "/terms"
-  to = "/read.html"
-  status = 200
+  from = "/contractor"
+  to = "https://taupe-sable-83e896.netlify.app/contractor"
+  status = 302
 
 [[redirects]]
-  from = "/raw/privacy"
-  to = "https://landmatchusa.com/privacy"
-  status = 200
-  force = true
+  from = "/contractor.html"
+  to = "https://taupe-sable-83e896.netlify.app/contractor.html"
+  status = 302
 
 [[redirects]]
-  from = "/privacy"
-  to = "/read.html"
-  status = 200
+  from = "/contractor-edit"
+  to = "https://taupe-sable-83e896.netlify.app/contractor-edit"
+  status = 302
 
 [[redirects]]
-  from = "/raw/affiliates"
-  to = "https://landmatchusa.com/affiliates"
-  status = 200
-  force = true
+  from = "/contractor-edit.html"
+  to = "https://taupe-sable-83e896.netlify.app/contractor-edit.html"
+  status = 302
 
 [[redirects]]
-  from = "/affiliates"
-  to = "/read.html"
-  status = 200
+  from = "/reset-password"
+  to = "https://taupe-sable-83e896.netlify.app/reset-password"
+  status = 302
+
+[[redirects]]
+  from = "/reset-password.html"
+  to = "https://taupe-sable-83e896.netlify.app/reset-password.html"
+  status = 302
+
+[[redirects]]
+  from = "/post"
+  to = "https://taupe-sable-83e896.netlify.app/post"
+  status = 302
+
+[[redirects]]
+  from = "/post.html"
+  to = "https://taupe-sable-83e896.netlify.app/post.html"
+  status = 302
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(self), geolocation=()"
 
 [[headers]]
   for = "/assets/*"
