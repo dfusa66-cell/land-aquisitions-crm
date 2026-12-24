@@ -942,6 +942,11 @@ html{background:#040405!important}body{background:none!important}.lm-bg{position
 @container map (max-width:760px){.lm-hero[data-w=o] .lm-map.home .lm-veil::after{transform:translateY(44px)}}
 /* the form of an owner has the same green */
 .fx.deal.own{--fa:#12B981;--fb:24,200,136}.lm.fx.deal.own .fx-foot :is(.lm-red,.lm-green,.lm-violet):not(:disabled){background:linear-gradient(180deg,#3FE9AB,#14C486 62%,#0CA670);color:#03150E;box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 12px 28px -14px rgba(28,220,146,.8)}.fx.deal.own .dr.on i{color:#A6F7D5}.lm .fx.deal.own .ds-pa,.lm.fx.deal.own .ds-pa{color:#7FF0C2}
+
+/* phones up to 429 px: the icon and the words of the two cover buttons never touch the edges */
+@container page (max-width:429px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.42fr) minmax(0,1fr)}.lm .lm-go:is(.two,.three) .p{gap:9px;padding:0 10px 0 8px;font-size:16px}.lm .lm-go:is(.two,.three) .p .ctai{width:32px;height:32px;border-radius:10px}.lm .lm-go:is(.two,.three) .p .ctai svg{width:27px;height:27px}.lm .lm-go:is(.two,.three) .k{font-size:15.5px}}
+@container page (max-width:389px){.lm .lm-go:is(.two,.three){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.lm .lm-go:is(.two,.three) .p{gap:8px;padding:0 9px 0 7px;font-size:15.5px}.lm .lm-go:is(.two,.three) .p .ctai{width:31px;height:31px}.lm .lm-go:is(.two,.three) .k{font-size:15px}}
+@container page (max-width:760px){.lm .lm-herocopy [data-s=o] .lm-go.two{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)}}
 /* ==== My LandMatch ==== */
 .hb{position:fixed;inset:0;z-index:90;display:none;grid-template-columns:272px minmax(0,1fr);background:#080B13;color:#FBFBFC;font-family:var(--f),sans-serif}.hb.on{display:grid;animation:hb-in .42s cubic-bezier(.2,.8,.2,1) both}@keyframes hb-in{from{opacity:0;transform:scale(.985)}}
 :where(.hb,.pn) :where(h1,h2,h3){margin:0;font-family:var(--fh,var(--f)),sans-serif;font-weight:var(--hw,700);font-stretch:var(--hx,112%);letter-spacing:-.022em;text-wrap:balance}:where(.hb,.pn) :where(p){margin:0;text-wrap:pretty}
