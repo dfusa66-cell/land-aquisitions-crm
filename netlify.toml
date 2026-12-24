@@ -48,6 +48,17 @@
   status = 200
   force = true
 
+# pictures and files of the first site that some page still names. Only when this site does not have them
+[[redirects]]
+  from = "/assets/*"
+  to = "https://taupe-sable-83e896.netlify.app/assets/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/media/*"
+  to = "https://taupe-sable-83e896.netlify.app/media/:splat"
+  status = 200
+
 # private page of one deal
 [[redirects]]
   from = "/deal"
