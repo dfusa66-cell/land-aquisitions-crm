@@ -30,18 +30,17 @@ LM.pin = '<u class="dl-pin" aria-hidden="true"></u>';
 
 /* what goes on top of a deal: its photo with a small drawing of the lot, or the lot itself from above with its line drawing in green.
    While the outline is on its way, or where there is no public map, the county and the spot in it */
-const bg = (u) => ` style="background-image:url(&quot;${esc(u)}&quot;)"`, sig = (o) => { const l = o.lot && LM.lotNow ? LM.lotNow(o.lot) : null, r = l && l.ring; return [(o.photos || []).length, (o.photos || [])[0] || '', r ? r.length + r[0].join() : o.spot ? o.spot.join() : ''].join('|'); };
+const bg = (u) => ` style="background-image:url(&quot;${esc(u)}&quot;)"`, sig = (o) => { const l = o.lot && LM.lotNow ? LM.lotNow(o.lot) : null, r = l && l.ring; return [(o.photos || []).length, (o.photos || [])[0] || '', r ? r.length + r[0].join() : (LM.lotWait && LM.lotWait(o.lot) ? 'w' : '') + (o.spot ? o.spot.join() : '')].join('|'); };
 LM.dealTop = (o, x = {}) => {
-  const ph = o.photos || [], n = ph.length, l = o.lot && LM.lotNow ? LM.lotNow(o.lot) : null, ring = l && l.ring, lab = `<span>${esc(o.label || 'Off-market deal')}</span>`, W = x.wide ? 660 : 420, H = x.wide ? 244 : 240, top = (c, s, b) => `<div class="top${c}" data-k="${esc(sig(o))}"${s}>${b}</div>`;
+  const ph = o.photos || [], n = ph.length, l = o.lot && LM.lotNow ? LM.lotNow(o.lot) : null, ring = l && l.ring, lab = `<span>${esc(o.label || 'Off-market deal')}</span>${!ring && LM.lotWait && LM.lotWait(o.lot) ? '<u class="lt-w"><i></i>Finding the lot</u>' : ''}`, W = x.wide ? 660 : 420, H = x.wide ? 244 : 240, top = (c, s, b) => `<div class="top${c}" data-k="${esc(sig(o))}"${s}>${b}</div>`;
   if (n) return top('', bg(ph[0]), `${lab}${n > 1 ? `<em>${n} photos</em>` : ''}${ring ? `<div class="lt-m">${LM.lotArt({ ring, mini: 1, w: 116, h: 92 })}</div>` : ''}`); if (ring) return top(' lot', '', LM.lotArt({ ring, w: W, h: H }) + lab);
   if (o.spot && LM.slab && LM.geo) return top(' lot cty', '', `<div class="hm-l in">${LM.slab({ at: o.spot, mi: .7, tone: 'green', plain: true, w: W, h: H, label: 'Where it is' })}</div>${lab}`); return top(' no', '', lab);
 };
-/* the outline can take a second: the card is there at once and the drawing comes in when it is found */
 /* two in a row; a long number or one left alone takes the whole line */
 /* which boxes take the whole line: a long APN, and whoever is left without a pair */
 LM.wideT = (t) => { const w = t.map((q) => String(q[1] || '').length > 15 && q[0] === 'APN'); let one = -1; t.forEach((q, i) => { if (w[i]) { if (one >= 0) w[one] = true; one = -1; } else one = one >= 0 ? -1 : i; }); if (one >= 0) w[one] = true; return w; };
 const tiles = (t) => { const w = LM.wideT(t); return t.map((q, i) => `<div class="${w[i] ? 'w' : 'h'}${q[1] ? '' : ' no'}"><small>${esc(q[0])}</small><b>${esc(q[1] || '—')}</b></div>`).join(''); };
-let ids = 0; const need = new Map(), redo = (e, d) => { const t = e.querySelector('.top'); if (!t || t.dataset.k === sig(d.o)) return; const b = document.createElement('template'); b.innerHTML = LM.dealTop(d.o, d.x); t.replaceWith(b.content.firstElementChild); }, look = (e, d) => LM.lot(d.o.lot).then((r) => { if (r && e.isConnected) redo(e, d); });
+let ids = 0; const need = new Map(), redo = (e, d) => { const t = e.querySelector('.top'); if (!t || t.dataset.k === sig(d.o)) return; const b = document.createElement('template'); b.innerHTML = LM.dealTop(d.o, d.x); t.replaceWith(b.content.firstElementChild); }, look = (e, d) => { const w = LM.lot(d.o.lot).then(() => { if (e.isConnected) redo(e, d); }); if (LM.lotWait(d.o.lot)) redo(e, d); return w; };
 let eye = null; const sweep = () => { document.querySelectorAll('.dl-card[data-d]').forEach((e) => { const d = need.get(+e.dataset.d); e.removeAttribute('data-d'); if (!d) return; if (!('IntersectionObserver' in window)) return look(e, d); eye = eye || new IntersectionObserver((l) => l.forEach((q) => { if (!q.isIntersecting) return; eye.unobserve(q.target); const v = q.target.__d; if (v) look(q.target, v); }), { rootMargin: '200px' }); e.__d = d; eye.observe(e); }); need.clear(); };
 /* a card that changes with every key: the picture stays as it is, only the words change */
 LM.putDeal = (box, o, x = {}) => { const t = document.createElement('template'); t.innerHTML = LM.dealCard(o, x); const b = t.content.firstElementChild, a = box.querySelector('.dl-card'), p = a && a.querySelector('.top'), q = b.querySelector('.top'); if (p && p.dataset.k === q.dataset.k) q.replaceWith(p); box.replaceChildren(b); };
@@ -62,22 +61,32 @@ const get = async (u, ms) => { const a = new AbortController(), t = setTimeout((
 const inside = (x, y, r) => { let v = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) v = !v; return v; };
 const rings = (g) => (g.type === 'Polygon' ? [g.coordinates[0]] : g.type === 'MultiPolygon' ? g.coordinates.map((p) => p[0]) : []).filter((r) => r && r.length > 3), acres = (r) => { const k = Math.cos(r[0][1] * D) * 111320, q = 110540; let a = 0; for (let i = 0; i < r.length - 1; i++) a += r[i][0] * k * r[i + 1][1] * q - r[i + 1][0] * k * r[i][1] * q; return Math.abs(a) / 2 / 4046.86; };
 const mid = (r) => { const x = r.map((p) => p[0]), y = r.map((p) => p[1]); return [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2]; }, thin = (r) => { if (r.length < 260) return r; const o = [r[0]], m = Math.sqrt(acres(r) * 4046.86) / 90 / 111320; for (let i = 1; i < r.length - 1; i++) { const p = o[o.length - 1]; if (Math.hypot(r[i][0] - p[0], r[i][1] - p[1]) > m) o.push(r[i]); } o.push(r[r.length - 1]); return o; };
-const ask = async (e, p) => { const q = { outFields: e[1].join(','), returnGeometry: 'true', inSR: 4326, outSR: 4326, spatialRel: 'esriSpatialRelIntersects', resultRecordCount: 40, f: 'geojson', ...p }; if (e[3] & 2) delete q.resultRecordCount; const j = await get(e[0] + '/query?' + new URLSearchParams(q), 8500); return j && !j.error && Array.isArray(j.features) ? j.features.filter((x) => x.geometry) : null; };
-/* where: an exact spot, or an APN with its county. Gives the outline, its center and its acres; null when that place has no public map or no such lot */
+const ask = async (e, p, ms) => { const q = { outFields: e[1].join(','), returnGeometry: 'true', outSR: 4326, resultRecordCount: 40, f: 'geojson', ...(p.geometry ? { inSR: 4326, spatialRel: 'esriSpatialRelIntersects' } : {}), ...p }; if (e[3] & 2) delete q.resultRecordCount; const j = await get(e[0] + '/query?' + new URLSearchParams(q), ms || 20000); return j && !j.error && Array.isArray(j.features) ? j.features.filter((x) => x.geometry) : null; };
+const quote = (v) => "'" + v.replace(/'/g, "''") + "'", forms = (a) => { const t = String(a || '').trim(), c = t.replace(/[^0-9a-z]/gi, ''); return [...new Set([t, t.toUpperCase(), c, c.toUpperCase(), t.replace(/\s+/g, '')])].filter(Boolean); }, far = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(a[1] * D), a[1] - b[1]) * 69;
+/* where: an exact spot, or an APN with its county. Gives the outline, its center and its acres; null when that place has no public map or no such lot.
+   Two ways at the same time, and the first one that finds it wins: by its number, and by the spot LandMatch has for that number. Some maps are quick at one and slow at the other */
 const find = async (q) => {
   const L = await (list || (list = get('assets/lots.json?v=a7c4b7b3', 9000))); if (!L) { list = null; return; } const layers = [...(L.s[q.st] || []), ...(L.c[q.st + ':' + cty(q.co)] || [])]; if (!layers.length) return null;
-  let at = q.at, bad = false; const byN = !at; if (byN) { const c = await get('https://landmatchusa.com/.netlify/functions/deal-page?' + new URLSearchParams({ cgeo: 1, apn: String(q.apn).trim().slice(0, 40), county: cty(q.co), state: q.st }), 9500); if (!c) return; if (!+c.lat || !isFinite(+c.lng)) return null; at = [+c.lng, +c.lat]; }
-  const n = norm(q.apn), z = nz(q.apn), same = (f, e) => n && e[1].some((k) => { const v = (f.properties || {})[k]; return v != null && (norm(v) === n || nz(v) === z); });
-  for (const e of layers) {
-    const a = await ask(e, { geometry: at.join(','), geometryType: 'esriGeometryPoint' }); if (!a) { bad = true; continue; } let f = a.find((x) => same(x, e));
-    if (!f && byN) { const d = .0024, b = await ask(e, { geometry: [at[0] - d, at[1] - d, at[0] + d, at[1] + d].join(','), geometryType: 'esriGeometryEnvelope' }); f = b && b.find((x) => same(x, e)); }
-    const ok = !!f; f = f || a.find((x) => rings(x.geometry).some((r) => inside(at[0], at[1], r))); if (!f) continue; const R = rings(f.geometry), r = R.find((v) => inside(at[0], at[1], v)) || R.sort((u, v) => acres(v) - acres(u))[0]; if (!r) continue; return { ring: thin(r), at: inside(...mid(r), r) ? mid(r) : at, acres: Math.round(acres(r) * 100) / 100, ok };
-  }
-  return bad ? undefined : null;
+  const n = norm(q.apn), z = nz(q.apn), has = n.length > 3, same = (f, e) => has && e[1].some((k) => { const v = norm((f.properties || {})[k]); return v && (v === n || nz((f.properties || {})[k]) === z || (v.length > 7 && n.length > 7 && (v.endsWith(n) || n.endsWith(v)))); });
+  const made = (f, at, ok) => { const l = rings(f.geometry); if (!l.length) return null; const r = (at && l.find((v) => inside(at[0], at[1], v))) || l.slice().sort((u, v) => acres(v) - acres(u))[0], c = mid(r); return { ring: thin(r), at: inside(c[0], c[1], r) ? c : at && inside(at[0], at[1], r) ? at : c, acres: Math.round(acres(r) * 100) / 100, ok }; };
+  /* the same number can exist in two counties */
+  const here = (f) => { const l = rings(f.geometry); if (!l.length) return false; const c = mid(l[0]); if (q.at) return l.some((r) => inside(q.at[0], q.at[1], r)) || far(c, q.at) < .35; if (!LM.countyAt || !LM.geo || !q.co) return true; return [[0, 0], [.03, 0], [-.03, 0], [0, .03], [0, -.03]].some(([a, b]) => { const o = LM.countyAt(c[0] + a, c[1] + b); return o && o.s === q.st && cty(o.c) === cty(q.co); }); };
+  const byNo = async () => { if (!has) return null; let bad = false; for (const e of layers) for (const f of e[1].slice(0, 2)) { const a = await ask(e, { where: f + ' IN (' + forms(q.apn).map(quote).join(',') + ')' }, 14000); if (!a) { bad = true; break; } const g = a.filter((x) => same(x, e)).find(here); if (g) return made(g, q.at, true); } return bad ? undefined : null; };
+  const bySpot = async () => {
+    let at = q.at, bad = false; if (!at) { if (!has) return null; const c = await get('https://landmatchusa.com/.netlify/functions/deal-page?' + new URLSearchParams({ cgeo: 1, apn: String(q.apn).trim().slice(0, 40), county: cty(q.co), state: q.st }), 12000); if (!c) return; if (!+c.lat || !isFinite(+c.lng)) return null; at = [+c.lng, +c.lat]; }
+    for (const e of layers) {
+      const p = { geometry: at.join(','), geometryType: 'esriGeometryPoint' }, a = (await ask(e, p)) || (await ask(e, p)); if (!a) { bad = true; continue; } let f = a.find((x) => same(x, e)); if (f) return made(f, at, true);
+      if (q.at) { f = a.find((x) => rings(x.geometry).some((r) => inside(at[0], at[1], r))); if (f) return made(f, at, false); continue; }
+      const d = .0024, b = await ask(e, { geometry: [at[0] - d, at[1] - d, at[0] + d, at[1] + d].join(','), geometryType: 'esriGeometryEnvelope' }); f = b && b.find((x) => same(x, e)); if (f) return made(f, at, true); if (!b) bad = true;
+    }
+    return bad ? undefined : null;
+  };
+  return new Promise((ok) => { let left = 2, spare = null, bad = false; const end = (r) => { if (r && r.ok) return ok(r); if (r === undefined) bad = true; if (r) spare = r; if (!--left) ok(spare || (bad ? undefined : null)); }; byNo().then(end, () => end()); bySpot().then(end, () => end()); });
 };
 const key = (q) => (q.at ? q.st + q.at.map((v) => (+v).toFixed(5)).join() : norm(q.apn).length > 3 && q.co && q.st ? [norm(q.apn), cty(q.co), q.st].join('|') : '');
 /* what is known already: undefined when it is still on its way, null when there is none */
 LM.lotNow = (q) => { if (!q) return null; if (q.ring) return q; const k = key(q); return k ? memo.get(k) : null; };
+LM.lotWait = (q) => { if (!q || q.ring) return false; const k = key(q); return !!k && !memo.has(k) && wait.has(k); };
 LM.lot = (q) => { if (!q || q.ring) return Promise.resolve(q || null); const k = key(q); if (!k) return Promise.resolve(null); if (memo.has(k)) return Promise.resolve(memo.get(k)); if (!wait.has(k)) wait.set(k, find(q).catch(() => undefined).then((r) => { wait.delete(k); if (r === undefined) return null; memo.set(k, r); if (r && !q.at) memo.set(key({ st: q.st, at: r.at }), r); return r; })); return wait.get(k); };
 
 /* ---- the lot from above, and its line that draws itself in green. mini: only the drawing, to go on top of a photo ---- */
