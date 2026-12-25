@@ -4,6 +4,10 @@
 [functions]
   directory = "netlify/functions"
 
+# people's pictures, small and sharp, from Netlify's own image service. Only the ones of LandMatch
+[images]
+  remote_images = ["https://dtrneunnejtkykmnkbhf\\.supabase\\.co/storage/v1/object/public/.*"]
+
 # member functions (APN search, payments, e-mail confirmation, alerts) live on the first site. This is its own address, so it keeps working the day landmatchusa.com points here
 [[redirects]]
   from = "/lm/*"
