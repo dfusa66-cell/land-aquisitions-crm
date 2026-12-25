@@ -59,6 +59,22 @@
   to = "https://taupe-sable-83e896.netlify.app/media/:splat"
   status = 200
 
+# the owner's panel. Both pages of the first site are one now
+[[redirects]]
+  from = "/admin"
+  to = "/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin-stats"
+  to = "/admin"
+  status = 301
+
+[[redirects]]
+  from = "/admin-stats.html"
+  to = "/admin"
+  status = 301
+
 # private page of one deal
 [[redirects]]
   from = "/deal"
@@ -218,6 +234,12 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(self), geolocation=()"
+
+[[headers]]
+  for = "/admin*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-cache"
 
 [[headers]]
   for = "/assets/*"
