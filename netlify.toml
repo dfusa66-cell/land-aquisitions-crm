@@ -4,10 +4,23 @@
 [functions]
   directory = "netlify/functions"
 
-# member functions (APN search, email confirmation, alerts) live on the first site. This is its own address, so it keeps working the day landmatchusa.com points here
+# member functions (APN search, payments, e-mail confirmation, alerts) live on the first site. This is its own address, so it keeps working the day landmatchusa.com points here
 [[redirects]]
   from = "/lm/*"
   to = "https://taupe-sable-83e896.netlify.app/.netlify/functions/:splat"
+  status = 200
+  force = true
+
+# the radar talks to these two addresses
+[[redirects]]
+  from = "/api/radar/requests"
+  to = "https://taupe-sable-83e896.netlify.app/.netlify/functions/radar-requests"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/radar/inbound"
+  to = "https://taupe-sable-83e896.netlify.app/.netlify/functions/radar-api-inbound"
   status = 200
   force = true
 
@@ -59,6 +72,21 @@
   to = "https://taupe-sable-83e896.netlify.app/media/:splat"
   status = 200
 
+[[redirects]]
+  from = "/.well-known/*"
+  to = "https://taupe-sable-83e896.netlify.app/.well-known/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/favicon.ico"
+  to = "/assets/favicon-32-1129.png"
+  status = 200
+
+[[redirects]]
+  from = "/apple-touch-icon.png"
+  to = "/assets/apple-touch-icon-1129.png"
+  status = 200
+
 # the owner's panel. Both pages of the first site are one now
 [[redirects]]
   from = "/admin"
@@ -81,151 +109,143 @@
   to = "/deal.html"
   status = 200
 
-# addresses of the first site that people have saved
-[[redirects]]
-  from = "/map"
-  to = "/?do=map"
-  status = 301
-
+# one address for each page: the one Google already knows
 [[redirects]]
   from = "/pricing"
-  to = "/#pricing"
-  status = 301
-
-[[redirects]]
-  from = "/pricing.html"
-  to = "/#pricing"
+  to = "/pricing.html"
   status = 301
 
 [[redirects]]
   from = "/how-it-works"
-  to = "/#how"
+  to = "/how-it-works.html"
   status = 301
 
-[[redirects]]
-  from = "/how-it-works.html"
-  to = "/#how"
-  status = 301
-
-[[redirects]]
-  from = "/feed"
-  to = "/#community"
-  status = 301
-
-[[redirects]]
-  from = "/feed.html"
-  to = "/#community"
-  status = 301
-
-[[redirects]]
-  from = "/community"
-  to = "/#community"
-  status = 301
-
-[[redirects]]
-  from = "/leaderboard"
-  to = "/#community"
-  status = 301
-
-[[redirects]]
-  from = "/leaderboard.html"
-  to = "/#community"
-  status = 301
-
+# addresses of the first site that people have in e-mails and saved. The page reads them and opens the right thing (src/old.js)
 [[redirects]]
   from = "/deals"
-  to = "/?do=deals"
-  status = 301
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/deals.html"
-  to = "/?do=deals"
-  status = 301
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/submit-deal"
-  to = "/?do=send"
-  status = 301
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/submit-deal.html"
-  to = "/?do=send"
-  status = 301
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/send-deal"
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/my-deals"
-  to = "/#account/home"
-  status = 301
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/my-deals.html"
-  to = "/#account/home"
-  status = 301
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/profile"
-  to = "/#account/home"
-  status = 301
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/profile.html"
-  to = "/#account/home"
-  status = 301
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/post"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/post.html"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/feed"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/feed.html"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/community"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/leaderboard"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/leaderboard.html"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/map"
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
   from = "/welcome"
-  to = "/"
-  status = 301
+  to = "/index.html"
+  status = 200
 
 [[redirects]]
+  from = "/map/"
+  to = "/map"
+  status = 301
+
+# rarely used pages that still live on the first site
+[[redirects]]
   from = "/contract"
-  to = "https://taupe-sable-83e896.netlify.app/contract"
-  status = 302
+  to = "https://taupe-sable-83e896.netlify.app/contract.html"
+  status = 200
 
 [[redirects]]
   from = "/contract.html"
   to = "https://taupe-sable-83e896.netlify.app/contract.html"
-  status = 302
+  status = 200
 
 [[redirects]]
   from = "/contractor"
-  to = "https://taupe-sable-83e896.netlify.app/contractor"
-  status = 302
+  to = "https://taupe-sable-83e896.netlify.app/contractor.html"
+  status = 200
 
 [[redirects]]
   from = "/contractor.html"
   to = "https://taupe-sable-83e896.netlify.app/contractor.html"
-  status = 302
+  status = 200
 
 [[redirects]]
   from = "/contractor-edit"
-  to = "https://taupe-sable-83e896.netlify.app/contractor-edit"
-  status = 302
+  to = "https://taupe-sable-83e896.netlify.app/contractor-edit.html"
+  status = 200
 
 [[redirects]]
   from = "/contractor-edit.html"
   to = "https://taupe-sable-83e896.netlify.app/contractor-edit.html"
-  status = 302
-
-[[redirects]]
-  from = "/reset-password"
-  to = "https://taupe-sable-83e896.netlify.app/reset-password"
-  status = 302
-
-[[redirects]]
-  from = "/reset-password.html"
-  to = "https://taupe-sable-83e896.netlify.app/reset-password.html"
-  status = 302
-
-[[redirects]]
-  from = "/post"
-  to = "https://taupe-sable-83e896.netlify.app/post"
-  status = 302
-
-[[redirects]]
-  from = "/post.html"
-  to = "https://taupe-sable-83e896.netlify.app/post.html"
-  status = 302
+  status = 200
 
 [[headers]]
   for = "/*"
@@ -239,6 +259,20 @@
   for = "/admin*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/welcome-pro*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/reset-password*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
     Cache-Control = "no-cache"
 
 [[headers]]
