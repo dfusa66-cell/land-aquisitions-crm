@@ -103,6 +103,17 @@
   to = "/admin"
   status = 301
 
+# the gift link: some months of Buyer Pro
+[[redirects]]
+  from = "/gift"
+  to = "/gift.html"
+  status = 200
+
+[[redirects]]
+  from = "/gift/*"
+  to = "/gift.html"
+  status = 200
+
 # private page of one deal
 [[redirects]]
   from = "/deal"
@@ -259,6 +270,13 @@
   for = "/admin*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/gift*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
     Cache-Control = "no-cache"
 
 [[headers]]
