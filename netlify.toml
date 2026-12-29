@@ -10,6 +10,20 @@
 
 # member functions (APN search, payments, e-mail confirmation, alerts) live on the first site. This is its own address, so it keeps working the day landmatchusa.com points here
 [[redirects]]
+  from = "/"
+  to = "/intro-1.html"
+  query = {intro = "1"}
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/"
+  to = "/intro-2.html"
+  query = {intro = "2"}
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/lm/*"
   to = "https://taupe-sable-83e896.netlify.app/.netlify/functions/:splat"
   status = 200
