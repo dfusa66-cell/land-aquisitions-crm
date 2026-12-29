@@ -107,6 +107,17 @@
   to = "/admin"
   status = 301
 
+# unclaimed buy boxes: the private link to claim or delete one, and the owner's form to add them
+[[redirects]]
+  from = "/claim"
+  to = "/claim.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/unclaimed"
+  to = "/admin-unclaimed.html"
+  status = 200
+
 # the gift link: some months of Buyer Pro
 [[redirects]]
   from = "/gift"
@@ -279,6 +290,13 @@
   for = "/admin*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/claim*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
     Cache-Control = "no-cache"
 
 [[headers]]
