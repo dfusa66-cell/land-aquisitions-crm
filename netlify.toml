@@ -135,6 +135,11 @@
   to = "/how-it-works.html"
   status = 301
 
+[[redirects]]
+  from = "/video"
+  to = "/video.html"
+  status = 200
+
 # addresses of the first site that people have in e-mails and saved. The page reads them and opens the right thing (src/old.js)
 [[redirects]]
   from = "/deals"
