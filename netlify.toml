@@ -28,19 +28,6 @@
   status = 200
   force = true
 
-# what Google reads: always the latest list. The other lists and the notes for the assistants are written by fn/pages, from the live buy boxes
-[[redirects]]
-  from = "/sitemap-pages.xml"
-  to = "https://taupe-sable-83e896.netlify.app/sitemap-pages.xml"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/sitemap-buyers.xml"
-  to = "https://taupe-sable-83e896.netlify.app/sitemap-buyers.xml"
-  status = 200
-  force = true
-
 # pictures and files of the first site that some page still names. Only when this site does not have them
 [[redirects]]
   from = "/assets/*"

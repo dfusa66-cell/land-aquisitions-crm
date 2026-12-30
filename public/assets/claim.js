@@ -21,7 +21,7 @@ const claim = async () => { const i = document.getElementById('nm'), name = i ? 
   try { const r = await U.rpc('lm_unclaimed_claim', { p_token: t, p_name: name }, s.access_token);
   if (r === 'retry') return ask('That name doesn’t match the post. Check it and try again. We also saved your request, so we can review it.', name);
   if (r !== 'claimed') return put('We’ll check it for you', 'We couldn’t match that name to the post, so our team will review it. If it’s yours, the buy box will be waiting when you log in.', map);
-  end('It’s yours', (+b.waiting > 0 ? 'Your messages are in your inbox. ' : '') + 'Check the area, size and price of your buy box. It covers a small circle on the map until you change it.', (+b.waiting > 0 ? '<a class="go" href="/#account/inbox">Read my messages</a>' : '') + `<a class="go${+b.waiting > 0 ? ' dk' : ''}" href="/#account/boxes">Open my buy box</a>`); }
+  end('It’s yours', (+b.waiting > 0 ? 'Your messages are in your inbox. ' : '') + 'Check the area, size and price of your buy box. It keeps the area you drew, or as much of it as your plan covers.', (+b.waiting > 0 ? '<a class="go" href="/#account/inbox">Read my messages</a>' : '') + `<a class="go${+b.waiting > 0 ? ' dk' : ''}" href="/#account/boxes">Open my buy box</a>`); }
   catch (e) { const m = e.message || ''; /already claimed/.test(m) ? gone() : err(/BB_LIMIT/.test(m) ? 'Your account already has the most buy boxes your plan allows. Edit the one you have, or delete this one.' : /first and last/.test(m) ? 'Enter your first and last name.' : /3 requests/.test(m) ? 'You already have 3 requests waiting for review.' : 'We couldn’t claim it. Please try again.'); } };
 home();
 /* back from signing up: go straight to the name */
