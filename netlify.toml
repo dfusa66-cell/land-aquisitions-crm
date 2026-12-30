@@ -28,13 +28,7 @@
   status = 200
   force = true
 
-# what Google and the assistants read: always the latest list
-[[redirects]]
-  from = "/sitemap.xml"
-  to = "https://taupe-sable-83e896.netlify.app/sitemap.xml"
-  status = 200
-  force = true
-
+# what Google reads: always the latest list. The other lists and the notes for the assistants are written by fn/pages, from the live buy boxes
 [[redirects]]
   from = "/sitemap-pages.xml"
   to = "https://taupe-sable-83e896.netlify.app/sitemap-pages.xml"
@@ -42,26 +36,8 @@
   force = true
 
 [[redirects]]
-  from = "/sitemap-land-buyers.xml"
-  to = "https://taupe-sable-83e896.netlify.app/sitemap-land-buyers.xml"
-  status = 200
-  force = true
-
-[[redirects]]
   from = "/sitemap-buyers.xml"
   to = "https://taupe-sable-83e896.netlify.app/sitemap-buyers.xml"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/llms.txt"
-  to = "https://taupe-sable-83e896.netlify.app/llms.txt"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/llms-full.txt"
-  to = "https://taupe-sable-83e896.netlify.app/llms-full.txt"
   status = 200
   force = true
 
