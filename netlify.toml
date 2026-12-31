@@ -270,6 +270,13 @@
     Cache-Control = "no-cache"
 
 [[headers]]
+  for = "/stop*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Referrer-Policy = "no-referrer"
+    Cache-Control = "no-cache"
+
+[[headers]]
   for = "/welcome-pro*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
